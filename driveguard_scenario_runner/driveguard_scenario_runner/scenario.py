@@ -1,0 +1,50 @@
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional
+
+import yaml
+
+
+@dataclass(frozen=True)
+class Pose2D:
+    x: float
+    y: float
+    z: float = 0.0
+    yaw: float = 0.0
+
+    def distance_to(self, x: float, y: float) -> float:
+        return math.hypot(self.x - x, self.y - y)
+
+
+@dataclass(frozen=True)
+class Scenario:
+    name: str
+    goal: Pose2D
+    initial_pose: Optional[Pose2D] = None
+    description: str = ""
+    stack_ready_timeout_s: float = 300.0
+    drive_timeout_s: float = 600.0
+    stuck_timeout_s: float = 120.0
+    stuck_speed_mps: float = 0.1  # below this counts as stopped
+    arrival_tolerance_m: float = 3.0
+    source_path: Optional[str] = field(default=None, compare=False)
+
+
+class ScenarioError(ValueError):
+    pass
+
+
+def _pose(d):
+    return Pose2D(**d)
+
+
+def load_scenario(path):
+    try:
+        data = yaml.safe_load(Path(path).read_text())
+        data["goal"] = _pose(data["goal"])
+        if "initial_pose" in data:
+            data["initial_pose"] = _pose(data["initial_pose"])
+        return Scenario(**data, source_path=str(path))
+    except (yaml.YAMLError, KeyError, ValueError) as e:
+        raise ScenarioError(f"{path}: {type(e).__name__}: {e}") from e
