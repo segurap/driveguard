@@ -1,0 +1,56 @@
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from enum import Enum
+from typing import Optional
+
+from .scenario import Pose2D
+
+
+class RouteStatus(Enum):
+    UNKNOWN = "unknown"
+    UNSET = "unset"
+    SET = "set"
+    ARRIVED = "arrived"
+
+
+@dataclass
+class EgoState:
+    sim_time_s: float
+    x: float
+    y: float
+    speed_mps: float
+
+
+class AdapterError(RuntimeError):
+    pass
+
+
+class Stack(ABC):
+    @abstractmethod
+    def start(self) -> None:
+        """Launch the stack (or attach to one that's already running). Returns once the processes are started."""
+
+    @abstractmethod
+    def wait_until_ready(self, timeout_s: float, initial_pose: Optional[Pose2D]) -> None:
+        """Block until the stack is localized and can accept a goal. Raises AdapterError on timeout."""
+
+    @abstractmethod
+    def set_goal(self, goal: Pose2D) -> None:
+        """Plan a route to `goal`. Raises AdapterError if the stack rejects it."""
+
+    @abstractmethod
+    def engage(self, timeout_s: float) -> None:
+        """Hand control to the stack so it starts driving. Raises AdapterError if it can't."""
+
+    @abstractmethod
+    def route_status(self) -> RouteStatus:
+        pass
+
+    @abstractmethod
+    def ego_state(self) -> Optional[EgoState]:
+        # None until first msg
+        ...
+
+    @abstractmethod
+    def stop(self) -> None:
+        """Shut the stack down (or detach). Must be safe to call more than once."""
