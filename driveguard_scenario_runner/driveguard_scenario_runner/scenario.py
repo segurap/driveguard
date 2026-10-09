@@ -13,6 +13,9 @@ class Pose2D:
     z: float = 0.0
     yaw: float = 0.0
 
+    def quaternion(self):
+        return (0.0, 0.0, math.sin(self.yaw / 2.0), math.cos(self.yaw / 2.0))
+
     def distance_to(self, x: float, y: float) -> float:
         return math.hypot(self.x - x, self.y - y)
 
