@@ -49,5 +49,5 @@ def load_scenario(path):
         if "initial_pose" in data:
             data["initial_pose"] = _pose(data["initial_pose"])
         return Scenario(**data, source_path=str(path))
-    except (yaml.YAMLError, KeyError, ValueError) as e:
+    except (yaml.YAMLError,KeyError,ValueError,AttributeError, TypeError) as e:
         raise ScenarioError(f"{path}: {type(e).__name__}: {e}") from e
