@@ -25,7 +25,7 @@ class AdapterError(RuntimeError):
     pass
 
 
-class Stack(ABC):
+class StackAdapter(ABC):
     @abstractmethod
     def start(self) -> None:
         """Launch the stack (or attach to one that's already running). Returns once the processes are started."""
