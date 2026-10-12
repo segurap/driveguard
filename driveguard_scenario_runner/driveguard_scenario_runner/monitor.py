@@ -56,6 +56,8 @@ class DriveMonitor:
                 self.slow_since_wall_s = wall_s
             elif wall_s - self.slow_since_wall_s > self.scenario.stuck_timeout_s:
                 return Verdict.FAIL_STUCK
+        else:
+            self.slow_since_wall_s = None
         return None
 
     def metrics(self) -> dict:

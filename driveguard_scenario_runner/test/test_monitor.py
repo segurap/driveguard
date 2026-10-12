@@ -51,6 +51,15 @@ def test_stuck_after_stuck_timeout_but_not_before():
     assert monitor.last.sim_time_s == 11.0
 
 
+def test_moving_again_resets_stuck_timer():
+    samples = []
+    for t in range(0, 40):
+        # Stops for 8 s at a time (a red light), then moves for 1 s
+        speed = 5.0 if t % 9 == 8 else 0.0
+        samples.append((t, RouteStatus.SET, EgoState(float(t), t, 0, speed)))
+    verdict, _ = drive(samples)
+    assert verdict is None
+
 
 def test_route_dropped_without_arrival_fails():
     verdict, _ = drive([(0, RouteStatus.SET, None), (1, RouteStatus.UNSET, None)])
