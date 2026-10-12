@@ -24,7 +24,6 @@ class DriveMonitor:
         self.start_sim_s = None
         self.last = None
         self.slow_since_wall_s = None
-        self.trajectory = []
 
     def update(self, wall_s: float, route: RouteStatus, ego: Optional[EgoState]) -> Optional[Verdict]:
         """Feed one sample; returns a verdict once the drive is over, else None."""
@@ -36,7 +35,6 @@ class DriveMonitor:
                 self.start_sim_s = ego.sim_time_s
             self.max_speed_mps = max(self.max_speed_mps, ego.speed_mps)
             self.last = ego
-            self.trajectory.append((ego.sim_time_s, ego.x, ego.y, ego.speed_mps))
 
         if route == RouteStatus.ARRIVED:
             if (
