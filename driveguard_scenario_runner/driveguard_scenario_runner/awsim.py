@@ -1,5 +1,8 @@
 """AWSIM (the simulator) as a managed process."""
 
+import os
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -14,6 +17,15 @@ READY_TOPIC = "/sensing/lidar/top/pointcloud_raw"
 
 class SimulatorError(RuntimeError):
     pass
+
+
+def preflight() -> list:
+    problems = []
+    if shutil.which("nvidia-smi") is None or subprocess.run(["nvidia-smi", "-L"], capture_output=True).returncode != 0:
+        problems.append("GPU not visible in the container (on the host: docker restart driveguard-dev)")
+    if not os.environ.get("DISPLAY"):
+        problems.append("no X display (on the host: bash host/host-up.sh)")
+    return problems
 
 
 class Awsim:
@@ -36,6 +48,11 @@ class Awsim:
             return
         if not self.binary.exists():
             raise SimulatorError(f"AWSIM not found at {self.binary}")
+        if subprocess.run(["pgrep", "-f", self.binary.name], capture_output=True).returncode == 0:
+            raise SimulatorError("AWSIM is already running; stop it or use --attach")
+        problems = preflight()
+        if problems:
+            raise SimulatorError("; ".join(problems))
         self.process.start()
 
     def wait_until_publishing(self, timeout_s: float) -> None:
