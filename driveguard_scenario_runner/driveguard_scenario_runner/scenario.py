@@ -39,7 +39,8 @@ class ScenarioError(ValueError):
 
 
 def _pose(d):
-    return Pose2D(**d)
+    converted = {k: float(v) for k, v in d.items()}
+    return Pose2D(**converted)
 
 
 def load_scenario(path):
