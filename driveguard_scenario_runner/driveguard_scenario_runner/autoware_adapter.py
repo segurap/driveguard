@@ -15,6 +15,7 @@ from autoware_adapi_v1_msgs.srv import (
     SetRoutePoints,
 )
 from geometry_msgs.msg import Pose, PoseWithCovarianceStamped
+import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
@@ -86,18 +87,97 @@ class AutowareAdapter(StackAdapter):
     def _on_mode(self, msg): self._mode = msg
     def _on_kinematics(self, msg): self._kinematics = msg
 
+    def _localization_state(self):
+        return None if self._localization is None else self._localization.state
+
+    def _wait_for(self, what: str, predicate, timeout_s: float, poll_s: float = 0.5):
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if self.process is not None and not self.process.is_running():
+                raise AdapterError(f"Autoware exited with code {self.process.exit_code()} while waiting for {what}")
+            if predicate():
+                return
+            time.sleep(poll_s)
+        raise AdapterError(f"timeout waiting for {what}")
+
+    def _call(self, client, request, timeout_s: float = 10.0):
+        if not client.wait_for_service(timeout_sec=timeout_s):
+            raise AdapterError(f"service {client.srv_name} not available")
+        future = client.call_async(request)
+        rclpy.spin_until_future_complete(self.node, future, timeout_sec=timeout_s)
+        if not future.done():
+            raise AdapterError(f"service {client.srv_name} did not answer within {timeout_s:.0f}s")
+        return future.result()
+
     def start(self) -> None:
         if self.process is not None:
             self.process.start()
 
     def wait_until_ready(self, timeout_s: float, initial_pose: Optional[Pose2D]) -> None:
-        raise NotImplementedError
+        deadline = time.monotonic() + timeout_s
+
+        def remaining():
+            return max(1.0, deadline - time.monotonic())
+
+        self._wait_for("the localization API", lambda: self._localization is not None, remaining())
+
+        if initial_pose is not None and self._localization_state() != LocalizationInitializationState.INITIALIZED:
+            request = InitializeLocalization.Request()
+            stamped = PoseWithCovarianceStamped()
+            stamped.header.frame_id = "map"
+            stamped.pose.pose = _to_pose(initial_pose)
+            stamped.pose.covariance[0] = stamped.pose.covariance[7] = 0.25
+            stamped.pose.covariance[35] = 0.06853891909122467  # same as rviz 2D pose estimate
+            request.pose = [stamped]
+
+            response = self._call(self._initialize, request, timeout_s=min(60.0, remaining()))
+            if not response.status.success:
+                raise AdapterError(f"localization initialization rejected: {response.status.message}")
+
+        self._wait_for(
+            "localization to initialize",
+            lambda: self._localization_state() == LocalizationInitializationState.INITIALIZED,
+            remaining(),
+        )
+        self._wait_for("the routing API", lambda: self._route is not None, remaining())
+
+        if self.route_status() in (RouteStatus.SET, RouteStatus.ARRIVED):
+            response = self._call(self._clear_route, ClearRoute.Request())
+            if not response.status.success:
+                raise AdapterError(f"could not clear the previous route: {response.status.message}")
+            self._wait_for("the old route to clear", lambda: self.route_status() == RouteStatus.UNSET, 10.0)
 
     def set_goal(self, goal: Pose2D) -> None:
-        raise NotImplementedError
+        request = SetRoutePoints.Request()
+        request.header.frame_id = "map"
+        request.header.stamp = self.node.get_clock().now().to_msg()
+        request.goal = _to_pose(goal)
+        # planner can take a while to come up after localization
+        for _ in range(10):
+            response = self._call(self._set_route, request)
+            if response.status.success:
+                break
+            if response.status.code != SetRoutePoints.Response.ERROR_PLANNER_UNREADY:
+                raise AdapterError(f"route rejected (code {response.status.code}): {response.status.message}")
+            time.sleep(3.0)
+        else:
+            raise AdapterError("route planner still not ready after 30s")
+        self._wait_for("the route to be set", lambda: self.route_status() == RouteStatus.SET, 10.0)
 
     def engage(self, timeout_s: float) -> None:
-        raise NotImplementedError
+        self._wait_for(
+            "autonomous mode to become available",
+            lambda: self._mode is not None and self._mode.is_autonomous_mode_available,
+            timeout_s,
+        )
+        response = self._call(self._autonomous, ChangeOperationMode.Request())
+        if not response.status.success:
+            raise AdapterError(f"autonomous mode rejected (code {response.status.code}): {response.status.message}")
+        self._wait_for(
+            "autonomous mode",
+            lambda: self._mode.mode == OperationModeState.AUTONOMOUS and not self._mode.is_in_transition,
+            30.0,
+        )
 
     def route_status(self) -> RouteStatus:
         msg = self._route
