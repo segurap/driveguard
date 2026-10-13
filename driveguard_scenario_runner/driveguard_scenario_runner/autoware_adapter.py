@@ -15,7 +15,6 @@ from autoware_adapi_v1_msgs.srv import (
     SetRoutePoints,
 )
 from geometry_msgs.msg import Pose, PoseWithCovarianceStamped
-import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
@@ -98,15 +97,17 @@ class AutowareAdapter(StackAdapter):
             if predicate():
                 return
             time.sleep(poll_s)
-        raise AdapterError(f"timeout waiting for {what}")
+        raise AdapterError(f"timed out after {timeout_s:.0f}s waiting for {what}")
 
     def _call(self, client, request, timeout_s: float = 10.0):
         if not client.wait_for_service(timeout_sec=timeout_s):
             raise AdapterError(f"service {client.srv_name} not available")
         future = client.call_async(request)
-        rclpy.spin_until_future_complete(self.node, future, timeout_sec=timeout_s)
-        if not future.done():
-            raise AdapterError(f"service {client.srv_name} did not answer within {timeout_s:.0f}s")
+        deadline = time.monotonic() + timeout_s
+        while not future.done():
+            if time.monotonic() > deadline:
+                raise AdapterError(f"service {client.srv_name} did not answer within {timeout_s:.0f}s")
+            time.sleep(0.05)
         return future.result()
 
     def start(self) -> None:
