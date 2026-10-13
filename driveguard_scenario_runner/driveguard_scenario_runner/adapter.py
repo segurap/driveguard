@@ -51,6 +51,10 @@ class StackAdapter(ABC):
         # None until first msg
         ...
 
+    def diagnostics(self) -> dict:
+        """Optional stack-specific health signals, reported in a separate column from the score."""
+        return {}
+
     @abstractmethod
     def stop(self) -> None:
         """Shut the stack down (or detach). Must be safe to call more than once."""

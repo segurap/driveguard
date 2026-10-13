@@ -193,6 +193,14 @@ class AutowareAdapter(StackAdapter):
         v = msg.twist.twist.twist.linear
         return EgoState(sim_time_s=stamp.sec + stamp.nanosec * 1e-9, x=p.x, y=p.y, speed_mps=abs(v.x))
 
+    def diagnostics(self) -> dict:
+        mode = self._mode
+        return {
+            "operation_mode": None if mode is None else mode.mode,
+            "autoware_control_enabled": None if mode is None else mode.is_autoware_control_enabled,
+            "localization_state": self._localization_state(),
+        }
+
     def stop(self) -> None:
         if self.process is not None:
             self.process.stop()
