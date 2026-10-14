@@ -1,0 +1,67 @@
+"""End-to-end runner tests against FakeAutoware (no GPU, AWSIM or Autoware needed)."""
+
+import json
+import os
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+import rclpy
+from rclpy.executors import SingleThreadedExecutor
+
+sys.path.insert(0, str(Path(__file__).parent))
+from fake_autoware import FakeAutoware  # noqa: E402
+
+from driveguard_scenario_runner import runner  # noqa: E402
+
+SCENARIO = """
+name: fake_straight
+initial_pose: {x: 0, y: 0, yaw: 0}
+goal: {x: 100, y: 0, yaw: 0}
+stack_ready_timeout_s: 20
+drive_timeout_s: 20
+stuck_timeout_s: 3
+"""
+
+
+@pytest.fixture
+def fake_stack(request):
+    os.environ["ROS_DOMAIN_ID"] = str(100 + os.getpid() % 100)
+    context = rclpy.Context()
+    rclpy.init(context=context)
+    node = FakeAutoware(context=context, **getattr(request, "param", {}))
+    executor = SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    thread = threading.Thread(target=executor.spin, daemon=True)
+    thread.start()
+    yield node
+    executor.shutdown()
+    thread.join(timeout=5)
+    node.destroy_node()
+    rclpy.shutdown(context=context)
+
+
+def run(tmp_path):
+    scenario = tmp_path / "fake_straight.yaml"
+    scenario.write_text(SCENARIO)
+    code = runner.main([str(scenario), "--attach", "--results-dir", str(tmp_path / "results"), "--awsim-timeout", "10"])
+    (run_dir,) = (tmp_path / "results").iterdir()
+    return code, json.loads((run_dir / "result.json").read_text()), run_dir
+
+
+def test_drive_to_goal_passes(fake_stack, tmp_path):
+    code, result, run_dir = run(tmp_path)
+    assert code == 0, result
+    assert result["verdict"] == "pass"
+    assert fake_stack.calls == ["initialize", "set_route", "autonomous"]
+    assert result["metrics"]["distance_traveled_m"] == pytest.approx(100, abs=1.0)
+    assert result["metrics"]["final_distance_to_goal_m"] < 1.0
+
+
+@pytest.mark.parametrize("fake_stack", [{"reject_route": True}], indirect=True)
+def test_rejected_route_is_a_setup_error(fake_stack, tmp_path):
+    code, result, _ = run(tmp_path)
+    assert code == 2
+    assert result["verdict"] == "error"
+    assert "fake planner failure" in result["reason"]
