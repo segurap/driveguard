@@ -20,4 +20,9 @@ setup(
     description="Runs DriveGuard driving scenarios end to end.",
     license="Apache-2.0",
     tests_require=["pytest"],
+    entry_points={
+        "console_scripts": [
+            "run_scenario = driveguard_scenario_runner.runner:main",
+        ],
+    },
 )

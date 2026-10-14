@@ -72,3 +72,11 @@ def test_repeated_samples_are_not_double_counted():
         [(0, RouteStatus.SET, EgoState(4.0, 0, 0, 1.0)), (1, RouteStatus.SET, ego), (2, RouteStatus.SET, ego)]
     )
     assert monitor.metrics()["distance_traveled_m"] == 10.0
+
+
+def test_sample_from_before_engage_counts_distance():
+    monitor = DriveMonitor(SCENARIO, start_wall_s=0.0)
+    monitor.update(0.0, RouteStatus.SET, EgoState(1.0, 0, 0, 0.0))
+    monitor.update(1.0, RouteStatus.SET, EgoState(2.0, 5, 0, 5.0))
+    assert monitor.metrics()["distance_traveled_m"] == 5.0
+    assert monitor.metrics()["drive_sim_time_s"] == 1.0
