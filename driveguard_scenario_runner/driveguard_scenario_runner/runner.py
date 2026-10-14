@@ -2,6 +2,7 @@ import argparse
 import json
 import shutil
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -13,16 +14,44 @@ import rclpy
 from rclpy.executors import MultiThreadedExecutor
 
 from .adapter import AdapterError, RouteStatus
-from .autoware_adapter import AutowareAdapter
+from .autoware_adapter import DEFAULT_AUTOWARE_DIR, AutowareAdapter
 from .awsim import Awsim, SimulatorError
 from .monitor import DriveMonitor, Verdict
 from .scenario import ScenarioError, load_scenario
 
+DEFAULT_PINS = Path.home() / "driveguard-env/pins.env"
 MONITOR_HZ = 10.0
 
 
-def say(msg):
-    print(msg, flush=True)
+def log(msg: str) -> None:
+    print(f"[{datetime.now():%H:%M:%S}] {msg}", flush=True)
+
+
+def git_commit(path) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(path), "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+    )
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def read_pins(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    pins = {}
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            pins[key.strip()] = value.strip().strip('"')
+    return pins
+
+
+def versions(scenario_path: Path, pins_path: Path) -> dict:
+    return {
+        "driveguard": git_commit(scenario_path.resolve().parent),
+        "autoware": git_commit(DEFAULT_AUTOWARE_DIR),
+        "pins": read_pins(pins_path),
+    }
 
 
 def parse_args(argv):
@@ -31,6 +60,7 @@ def parse_args(argv):
     parser.add_argument("--attach", action="store_true", help="use AWSIM and Autoware that are already running")
     parser.add_argument("--rviz", action="store_true", help="show RViz (ignored with --attach)")
     parser.add_argument("--results-dir", type=Path, default=Path("results"), help="default: ./results")
+    parser.add_argument("--pins", type=Path, default=DEFAULT_PINS, help=f"pins file to record (default: {DEFAULT_PINS})")
     parser.add_argument("--awsim-timeout", type=float, default=180.0, help="seconds to wait for AWSIM's scene")
     return parser.parse_args(argv)
 
@@ -47,13 +77,14 @@ def main(argv=None):
     run_dir = args.results_dir / run_id
     run_dir.mkdir(parents=True)
     shutil.copy(args.scenario, run_dir / "scenario.yaml")
-    say("Run %s  ->  %s" % (run_id, run_dir))
+    log("Run %s  ->  %s" % (run_id, run_dir))
 
     result = {
         "run_id": run_id,
         "scenario": scenario.name,
         "mode": "attach" if args.attach else "launch",
         "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "versions": versions(args.scenario, args.pins),
         "verdict": Verdict.ERROR.value,
         "reason": None,
         "metrics": {},
@@ -80,23 +111,23 @@ def main(argv=None):
 
     try:
         if not args.attach:
-            say("Starting AWSIM")
+            log("Starting AWSIM")
         sim.start()
         sim.wait_until_publishing(args.awsim_timeout)
-        say("AWSIM ready")
+        log("AWSIM ready")
 
         if not args.attach:
-            say("Starting Autoware (first launch on a new GPU also builds TensorRT engines)")
+            log("Starting Autoware (first launch on a new GPU also builds TensorRT engines)")
         stack.start()
         stack.wait_until_ready(scenario.stack_ready_timeout_s, scenario.initial_pose)
-        say("Autoware ready")
+        log("Autoware ready")
 
         stack.set_goal(scenario.goal)
-        say("Route set")
+        log("Route set")
 
         start_ego = stack.ego_state()
         stack.engage(timeout_s=60.0)
-        say("Engaged, driving")
+        log("Engaged, driving")
 
         monitor = DriveMonitor(scenario, start_wall_s=time.monotonic())
         # Count the first meters, driven while engage() was still waiting
@@ -110,10 +141,10 @@ def main(argv=None):
             result["reason"] = verdict.value
     except (SimulatorError, AdapterError) as e:
         result["reason"] = str(e)
-        say(f"ERROR: {e}")
+        log(f"ERROR: {e}")
     except KeyboardInterrupt as e:
         result["reason"] = f"interrupted ({e or 'Ctrl+C'})"
-        say("Interrupted")
+        log("Interrupted")
     except Exception as e:
         result["reason"] = f"{type(e).__name__}: {e}"
         traceback.print_exc()
@@ -122,10 +153,11 @@ def main(argv=None):
         if monitor is not None:
             result["metrics"] = monitor.metrics()
         result["wall_time_s"] = round(time.monotonic() - t0, 1)
-        print(json.dumps(result, indent=2))
+        # print(json.dumps(result, indent=2))
+        (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
 
         if not args.attach:
-            say("Shutting down Autoware and AWSIM")
+            log("Shutting down Autoware and AWSIM")
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         stack.stop()
         sim.stop()
@@ -134,7 +166,8 @@ def main(argv=None):
         node.destroy_node()
         rclpy.try_shutdown()
 
-    say(f"Verdict: {result['verdict'].upper()}" + (f" ({result['reason']})" if result["reason"] else ""))
+    log(f"Verdict: {result['verdict'].upper()}" + (f" ({result['reason']})" if result["reason"] else ""))
+    log(f"Result: {run_dir / 'result.json'}")
     if result["verdict"] == Verdict.PASS.value:
         return 0
     return 2 if result["verdict"] == Verdict.ERROR.value else 1
