@@ -20,7 +20,7 @@ inside the driveguard-dev container:
 
 this launches awsim and autoware itself and shuts them down after (needs gpu + display, run host-up.sh first).
 If you already have them up from autoware_LTerm1/LTerm2 use `--attach` instead. --attach only works once per
-awsim session since teh car doesnt go back to spawn after a drive.
+awsim session since the car doesnt go back to spawn after a drive.
 
 exit codes: 0 = pass, 1 = stack failed the scenario, 2 = setup error / couldnt run
 
@@ -33,7 +33,7 @@ goal), fail_route_lost, error
 ## new scenarios
 
 copy scenarios/shinjuku_spawn_to_lanelet252.yaml and change `goal:`. x/y/heading from rviz "2D Goal Pose", z from a
-nearby point (shinjuku roads are abuot 41 m). yaw has to match the lane direction or autoware rejects the route
+nearby point (shinjuku roads are about 41 m). yaw has to match the lane direction or autoware rejects the route
 
 ## tests
 
