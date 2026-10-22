@@ -60,7 +60,9 @@ def parse_args(argv):
     parser.add_argument("--attach", action="store_true", help="use AWSIM and Autoware that are already running")
     parser.add_argument("--rviz", action="store_true", help="show RViz (ignored with --attach)")
     parser.add_argument("--results-dir", type=Path, default=Path("results"), help="default: ./results")
-    parser.add_argument("--pins", type=Path, default=DEFAULT_PINS, help=f"pins file to record (default: {DEFAULT_PINS})")
+    parser.add_argument(
+        "--pins", type=Path, default=DEFAULT_PINS, help=f"pins file to record (default: {DEFAULT_PINS})"
+    )
     parser.add_argument("--awsim-timeout", type=float, default=180.0, help="seconds to wait for AWSIM's scene")
     return parser.parse_args(argv)
 
