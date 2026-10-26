@@ -46,11 +46,17 @@ def read_pins(path: Path) -> dict:
     return pins
 
 
+def read_patches(pins_path: Path) -> list:
+    patches_dir = pins_path.parent / "patches"
+    return sorted(str(p.relative_to(patches_dir)) for p in patches_dir.rglob("*.patch")) if patches_dir.is_dir() else []
+
+
 def versions(scenario_path: Path, pins_path: Path) -> dict:
     return {
         "driveguard": git_commit(scenario_path.resolve().parent),
         "autoware": git_commit(DEFAULT_AUTOWARE_DIR),
         "pins": read_pins(pins_path),
+        "autoware_patches": read_patches(pins_path),
     }
 
 
