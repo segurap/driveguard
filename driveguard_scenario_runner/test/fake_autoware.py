@@ -10,7 +10,7 @@ from autoware_adapi_v1_msgs.srv import ChangeOperationMode, ClearRoute, Initiali
 from rclpy.node import Node
 from sensor_msgs.msg import PointCloud2
 
-from driveguard_scenario_runner.autoware_adapter import API_QOS
+from driveguard_scenario_runner.autoware_adapter import API_QOS, REALTIME_QOS
 from driveguard_scenario_runner.awsim import READY_TOPIC
 
 
@@ -30,7 +30,7 @@ class FakeAutoware(Node):
         )
         self.route_pub = self.create_publisher(RouteState, "/api/routing/state", API_QOS)
         self.mode_pub = self.create_publisher(OperationModeState, "/api/operation_mode/state", API_QOS)
-        self.kin_pub = self.create_publisher(VehicleKinematics, "/api/vehicle/kinematics", API_QOS)
+        self.kin_pub = self.create_publisher(VehicleKinematics, "/api/vehicle/kinematics", REALTIME_QOS)
 
         self.create_service(InitializeLocalization, "/api/localization/initialize", self.on_initialize)
         self.create_service(SetRoutePoints, "/api/routing/set_route_points", self.on_set_route)

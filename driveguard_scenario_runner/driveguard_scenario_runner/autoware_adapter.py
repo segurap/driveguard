@@ -26,6 +26,7 @@ DEFAULT_AUTOWARE_DIR = Path.home() / "autoware"
 DEFAULT_MAP_DIR = Path.home() / "autoware_map/Shinjuku-Map/map"
 
 API_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+REALTIME_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT, durability=DurabilityPolicy.VOLATILE)
 
 _ROUTE_STATUS = {
     RouteState.UNSET: RouteStatus.UNSET,
@@ -74,7 +75,7 @@ class AutowareAdapter(StackAdapter):
         )
         node.create_subscription(RouteState, "/api/routing/state", self._on_route, API_QOS)
         node.create_subscription(OperationModeState, "/api/operation_mode/state", self._on_mode, API_QOS)
-        node.create_subscription(VehicleKinematics, "/api/vehicle/kinematics", self._on_kinematics, API_QOS)
+        node.create_subscription(VehicleKinematics, "/api/vehicle/kinematics", self._on_kinematics, REALTIME_QOS)
 
         self._initialize = node.create_client(InitializeLocalization, "/api/localization/initialize")
         self._set_route = node.create_client(SetRoutePoints, "/api/routing/set_route_points")
@@ -131,9 +132,14 @@ class AutowareAdapter(StackAdapter):
             stamped.pose.covariance[35] = 0.06853891909122467  # same as rviz 2D pose estimate
             request.pose = [stamped]
 
-            response = self._call(self._initialize, request, timeout_s=min(60.0, remaining()))
-            if not response.status.success:
-                raise AdapterError(f"localization initialization rejected: {response.status.message}")
+            while True:
+                response = self._call(self._initialize, request, timeout_s=min(60.0, remaining()))
+                if response.status.success:
+                    break
+                transient = ("not stopped", "align server failed")
+                if not any(t in response.status.message for t in transient) or time.monotonic() + 2.0 > deadline:
+                    raise AdapterError(f"localization initialization rejected: {response.status.message}")
+                time.sleep(2.0)
 
         self._wait_for(
             "localization to initialize",
@@ -166,14 +172,21 @@ class AutowareAdapter(StackAdapter):
         self._wait_for("the route to be set", lambda: self.route_status() == RouteStatus.SET, 10.0)
 
     def engage(self, timeout_s: float) -> None:
-        self._wait_for(
-            "autonomous mode to become available",
-            lambda: self._mode is not None and self._mode.is_autonomous_mode_available,
-            timeout_s,
-        )
-        response = self._call(self._autonomous, ChangeOperationMode.Request())
-        if not response.status.success:
-            raise AdapterError(f"autonomous mode rejected (code {response.status.code}): {response.status.message}")
+        deadline = time.monotonic() + timeout_s
+        while True:
+            self._wait_for(
+                "autonomous mode to become available",
+                lambda: self._mode is not None and self._mode.is_autonomous_mode_available,
+                max(1.0, deadline - time.monotonic()),
+            )
+            response = self._call(self._autonomous, ChangeOperationMode.Request())
+            if response.status.success:
+                break
+            if "not available" not in response.status.message or time.monotonic() + 2.0 > deadline:
+                raise AdapterError(
+                    f"autonomous mode rejected (code {response.status.code}): {response.status.message}"
+                )
+            time.sleep(2.0)
         self._wait_for(
             "autonomous mode",
             lambda: self._mode.mode == OperationModeState.AUTONOMOUS and not self._mode.is_in_transition,
