@@ -16,7 +16,7 @@ inside the driveguard-dev container:
 ## run
 
     ros2 run driveguard_scenario_runner run_scenario \
-      ~/driveguard_ws/src/driveguard/driveguard_scenario_runner/scenarios/shinjuku_spawn_to_lanelet252.yaml --rviz
+      ~/driveguard_ws/src/driveguard/driveguard_scenario_runner/scenarios/shinjuku_spawn_to_lanelet136.yaml --rviz
 
 this launches awsim and autoware itself and shuts them down after (needs gpu + display, run host-up.sh first).
 If you already have them up from autoware_LTerm1/LTerm2 use `--attach` instead. --attach only works once per
@@ -32,7 +32,7 @@ goal), fail_route_lost, error
 
 ## new scenarios
 
-copy scenarios/shinjuku_spawn_to_lanelet252.yaml and change `goal:`. x/y/heading from rviz "2D Goal Pose", z from a
+copy scenarios/shinjuku_spawn_to_lanelet136.yaml and change `goal:`. x/y/heading from rviz "2D Goal Pose", z from a
 nearby point (shinjuku roads are about 41 m). yaw has to match the lane direction or autoware rejects the route
 
 ## tests
