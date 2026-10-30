@@ -116,11 +116,11 @@ Notes: Completed the route within the configured goal tolerance.
 
 Validate host and workspace prerequisites before launching AWSIM and the selected stack, then check their live interfaces before starting the scored drive. The selected adapter defines readiness conditions and capabilities; scenarios requiring unavailable capabilities are rejected before launch. This prevents infrastructure failures from being misclassified as scenario failures:
 
-| Level               | Scope        | Checks                                                                                   |
-| ------------------- | ------------ | ---------------------------------------------------------------------------------------- |
-| **L0 — Host & GPU** | Hardware     | NVIDIA driver loaded, CUDA accessible via `nvidia-smi`, container GPU passthrough active |
-| **L1 — Workspace**  | Dependencies | Selected stack's dependencies and build available; scenario and map assets present. For the initial Autoware profile: ROS 2 Humble sourced and overlays built. |
-| **L2 — Live Interfaces** | Interfaces | Adapter reports readiness and fresh required observations. For the initial ROS 2 profile: `/clock` advancing, required sensor/status topics fresh, and control services available. |
+| Level                    | Scope        | Checks                                                                                                                                                                             |
+| ------------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **L0 — Host & GPU**      | Hardware     | NVIDIA driver loaded, CUDA accessible via `nvidia-smi`, container GPU passthrough active                                                                                           |
+| **L1 — Workspace**       | Dependencies | Selected stack's dependencies and build available; scenario and map assets present. For the initial Autoware profile: ROS 2 Humble sourced and overlays built.                     |
+| **L2 — Live Interfaces** | Interfaces   | Adapter reports readiness and fresh required observations. For the initial ROS 2 profile: `/clock` advancing, required sensor/status topics fresh, and control services available. |
 
 If any check fails, abort the run. When the preflight reporter is available, write its findings to `readiness.json` in the run directory, with status `READY` or `NOT_READY`. This report is optional for PR evidence submission, as shown in section 3.
 
@@ -134,7 +134,7 @@ If any check fails, abort the run. When the preflight reporter is available, wri
 - **Verdicts:**
   - `PASSED`: All criteria met, evidence complete.
   - `FAILED`: A scenario's safety criterion is violated (e.g., collision, out-of-bounds, or failure to stop within the required time or distance).
-  - `INVALID`: Missing telemetry, dropped topics, or infrastructure disruption during run.
+  - `INVALID`: The test was interrupted or missing telemetry, dropped topics, or infrastructure disruption during run.
   - `NOT_READY`: Preflight checks failed prior to simulation.
 
 ---
