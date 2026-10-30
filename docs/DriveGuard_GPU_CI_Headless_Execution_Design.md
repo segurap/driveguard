@@ -133,7 +133,7 @@ If any check fails, abort the run. When the preflight reporter is available, wri
 - **Watchdog:** Enforces timeouts and safety limits without masking the selected stack's responses.
 - **Verdicts:**
   - `PASSED`: All criteria met, evidence complete.
-  - `FAILED`: A scenario's safety criterion is violated (e.g., collision, out-of-bounds, or failure to stop within the required time or distance).
+  - `FAILED`: Sufficient evidence demonstrates that at least one mandatory acceptance criterion was violated. For example, the scenario's safety criterion is violated (e.g., collision, out-of-bounds, or failure to stop within the required time or distance).
   - `INVALID`: The test was interrupted or missing telemetry, dropped topics, or infrastructure disruption during run.
   - `NOT_READY`: Preflight checks failed prior to simulation.
 
