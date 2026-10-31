@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 import yaml
 
@@ -20,6 +20,16 @@ class Pose2D:
         return math.hypot(self.x - x, self.y - y)
 
 
+FAULT_TYPES = ("lidar_dropout",)
+
+
+@dataclass(frozen=True)
+class Fault:
+    type: str
+    start_after_s: float  # sim seconds after engage
+    duration_s: float
+
+
 @dataclass(frozen=True)
 class Scenario:
     name: str
@@ -31,6 +41,7 @@ class Scenario:
     stuck_timeout_s: float = 120.0
     stuck_speed_mps: float = 0.1  # below this counts as stopped
     arrival_tolerance_m: float = 3.0
+    faults: Tuple[Fault, ...] = ()
     source_path: Optional[str] = field(default=None, compare=False)
 
 
@@ -43,12 +54,28 @@ def _pose(d):
     return Pose2D(**converted)
 
 
+def _fault(d):
+    fault = Fault(**d)  # unknown or missing keys raise TypeError
+    if fault.type not in FAULT_TYPES:
+        raise ValueError(f"unknown fault type {fault.type}, expected one of {FAULT_TYPES}")
+    start_after_s = float(fault.start_after_s)
+    duration_s = float(fault.duration_s)
+    if start_after_s < 0:
+        raise ValueError("fault start_after_s has to be >= 0")
+    if duration_s <= 0:
+        raise ValueError("fault duration_s has to be > 0")
+    return Fault(fault.type, start_after_s, duration_s)
+
+
 def load_scenario(path):
     try:
         data = yaml.safe_load(Path(path).read_text())
         data["goal"] = _pose(data["goal"])
         if "initial_pose" in data:
             data["initial_pose"] = _pose(data["initial_pose"])
+        data["faults"] = tuple(_fault(f) for f in data.get("faults") or ())
+        if len(data["faults"]) > 1:
+            raise ValueError("only one fault per scenario is supported for now")
         return Scenario(**data, source_path=str(path))
     except (yaml.YAMLError,KeyError,ValueError,AttributeError, TypeError) as e:
         raise ScenarioError(f"{path}: {type(e).__name__}: {e}") from e

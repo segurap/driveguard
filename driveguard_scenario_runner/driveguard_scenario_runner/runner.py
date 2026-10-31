@@ -16,6 +16,7 @@ from rclpy.executors import MultiThreadedExecutor
 from .adapter import AdapterError, RouteStatus
 from .autoware_adapter import DEFAULT_AUTOWARE_DIR, AutowareAdapter
 from .awsim import Awsim, SimulatorError
+from .faults import LIDAR_INJECTED_NAME, FaultError, LidarDropout
 from .monitor import DriveMonitor, Verdict
 from .scenario import ScenarioError, load_scenario
 
@@ -97,6 +98,7 @@ def main(argv=None):
         "reason": None,
         "metrics": {},
         "diagnostics": {},
+        "fault": None,
     }
 
     def on_signal(signum, _frame):
@@ -111,9 +113,16 @@ def main(argv=None):
     spin_thread = threading.Thread(target=executor.spin, daemon=True)
     spin_thread.start()
 
+    # the relay has to be up before autoware starts, autoware needs lidar to localize
+    dropout = None
+    lidar_input = None
+    if scenario.faults:
+        dropout = LidarDropout(node, scenario.faults[0])
+        lidar_input = LIDAR_INJECTED_NAME
+
     logs = run_dir / "logs"
     sim = Awsim(node, logs, launch=not args.attach)
-    stack = AutowareAdapter(node, logs, launch=not args.attach, rviz=args.rviz)
+    stack = AutowareAdapter(node, logs, launch=not args.attach, rviz=args.rviz, lidar_input=lidar_input)
     monitor = None
     t0 = time.monotonic()
 
@@ -129,6 +138,8 @@ def main(argv=None):
         stack.start()
         stack.wait_until_ready(scenario.stack_ready_timeout_s, scenario.initial_pose)
         log("Autoware ready")
+        if dropout:
+            dropout.check_wiring()
 
         stack.set_goal(scenario.goal)
         log("Route set")
@@ -136,18 +147,37 @@ def main(argv=None):
         start_ego = stack.ego_state()
         stack.engage(timeout_s=60.0)
         log("Engaged, driving")
+        if dropout:
+            dropout.arm(stack.ego_state().sim_time_s)
+            log(f"LiDAR dropout in {dropout.fault.start_after_s:g}s for {dropout.fault.duration_s:g}s")
 
         monitor = DriveMonitor(scenario, start_wall_s=time.monotonic())
         # Count the first meters, driven while engage() was still waiting
         monitor.update(monitor.start_wall_s, RouteStatus.SET, start_ego)
         verdict = None
+        fault_started = False
+        fault_ended = False
         while verdict is None:
             verdict = monitor.update(time.monotonic(), stack.route_status(), stack.ego_state())
+            if dropout:
+                dropped, ended = dropout.progress()
+                if dropped > 0 and not fault_started:
+                    log("LiDAR dropout started")
+                    fault_started = True
+                if ended and not fault_ended:
+                    log("LiDAR dropout ended")
+                    fault_ended = True
             time.sleep(1.0 / MONITOR_HZ)
         result["verdict"] = verdict.value
         if verdict != Verdict.PASS:
             result["reason"] = verdict.value
-    except (SimulatorError, AdapterError) as e:
+        if dropout:
+            dropped, _ = dropout.progress()
+            if dropped == 0:
+                # the fault never happened so this wasnt the test we asked for
+                result["verdict"] = Verdict.ERROR.value
+                result["reason"] = f"drive ended ({verdict.value}) before the fault started"
+    except (SimulatorError, AdapterError, FaultError) as e:
         result["reason"] = str(e)
         log(f"ERROR: {e}")
     except KeyboardInterrupt as e:
@@ -160,6 +190,8 @@ def main(argv=None):
         result["diagnostics"] = stack.diagnostics()
         if monitor is not None:
             result["metrics"] = monitor.metrics()
+        if dropout:
+            result["fault"] = dropout.report()
         result["wall_time_s"] = round(time.monotonic() - t0, 1)
         # print(json.dumps(result, indent=2))
         (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")

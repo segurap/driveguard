@@ -1,0 +1,26 @@
+# Same drive as shinjuku_spawn_to_lanelet136, with the top LiDAR cut off for 10 s partway along. Autoware localizes
+# (NDT) and detects obstacles from this LiDAR, so it should notice the loss: watch diagnostics.mrm_events in
+# result.json. It still has to reach the goal to pass; pass/fail criteria for fault reactions aren't defined yet.
+name: shinjuku_lidar_dropout
+description: Shinjuku baseline drive with a 10 s LiDAR dropout 30 s after engaging (~80 m in, before the first light).
+
+initial_pose:
+  x: 81377.393
+  y: 49916.910
+  z: 41.242
+  yaw: 0.5894
+
+goal:
+  x: 81714.900
+  y: 50093.004
+  z: 41.201
+  yaw: 1.7522
+
+stack_ready_timeout_s: 300   # includes TensorRT engine builds on a GPU's first launch
+drive_timeout_s: 600
+stuck_timeout_s: 120         # long enough for a red light
+
+faults:
+  - type: lidar_dropout
+    start_after_s: 30          # sim seconds after engage
+    duration_s: 10
