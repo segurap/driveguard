@@ -24,10 +24,12 @@ class FakeAutoware(Node):
         reject_route: bool = False,
         never_move: bool = False,
         lidar_from: str = LIDAR_INJECTED_TOPIC,
+        stop_without_lidar: bool = True,
     ):
         super().__init__("fake_autoware", context=context)
         self.speed = 0.0 if never_move else speed_mps
         self.reject_route = reject_route
+        self.stop_without_lidar = stop_without_lidar
         self.x, self.y = 0.0, 0.0
         self.goal = None
         self.sim_time = 100.0
@@ -108,7 +110,13 @@ class FakeAutoware(Node):
         dt = 0.05
         self.sim_time += dt
         speed = 0.0
-        if self.mode == OperationModeState.AUTONOMOUS and self.route_state == RouteState.SET and self.goal:
+        # like autoware's emergency stop: stand still while lidar has stopped coming in, drive on when it's back
+        lidar_lost = False
+        if self.stop_without_lidar and self.lidar_received:
+            if self.sim_time - self.lidar_received[-1] > 0.3:
+                lidar_lost = True
+        driving = self.mode == OperationModeState.AUTONOMOUS and self.route_state == RouteState.SET and self.goal
+        if driving and not lidar_lost:
             dx, dy = self.goal[0] - self.x, self.goal[1] - self.y
             remaining = math.hypot(dx, dy)
             travel = min(remaining, self.speed * dt)

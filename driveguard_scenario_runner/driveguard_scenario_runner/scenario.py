@@ -28,6 +28,7 @@ class Fault:
     type: str
     start_after_s: float  # sim seconds after engage
     duration_s: float
+    max_time_to_stop_s: float  # pass if the car stops within this many sim seconds of the fault starting
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class Scenario:
     drive_timeout_s: float = 600.0
     stuck_timeout_s: float = 120.0
     stuck_speed_mps: float = 0.1  # below this counts as stopped
+    stopped_hold_s: float = 2.0  # fault runs: has to stay below stuck_speed_mps this long to count as stopped
     arrival_tolerance_m: float = 3.0
     faults: Tuple[Fault, ...] = ()
     source_path: Optional[str] = field(default=None, compare=False)
@@ -60,11 +62,14 @@ def _fault(d):
         raise ValueError(f"unknown fault type {fault.type}, expected one of {FAULT_TYPES}")
     start_after_s = float(fault.start_after_s)
     duration_s = float(fault.duration_s)
+    max_time_to_stop_s = float(fault.max_time_to_stop_s)
     if start_after_s < 0:
         raise ValueError("fault start_after_s has to be >= 0")
     if duration_s <= 0:
         raise ValueError("fault duration_s has to be > 0")
-    return Fault(fault.type, start_after_s, duration_s)
+    if max_time_to_stop_s <= 0:
+        raise ValueError("fault max_time_to_stop_s has to be > 0")
+    return Fault(fault.type, start_after_s, duration_s, max_time_to_stop_s)
 
 
 def load_scenario(path):

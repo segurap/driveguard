@@ -22,13 +22,13 @@ this launches awsim and autoware itself and shuts them down after (needs gpu + d
 If you already have them up from autoware_LTerm1/LTerm2 use `--attach` instead. --attach only works once per
 awsim session since the car doesnt go back to spawn after a drive.
 
-exit codes: 0 = pass, 1 = stack failed the scenario, 2 = setup error / couldnt run
+exit codes: 0 = pass, 1 = stack failed the scenario, 2 = setup error / couldnt run / aborted with Ctrl+C
 
 results go in `results/<timestamp>_<scenario>/`: result.json (verdict, reason, metrics, diagnostics, versions +
 pins.env), a copy of the scenario, and logs/awsim.log + logs/autoware.log in launch mode.
 
 verdicts: pass, fail_timeout, fail_stuck, fail_off_goal (says arrived but more than arrival_tolerance_m from the
-goal), fail_route_lost, error
+goal), fail_route_lost, fail_no_stop (fault runs only, see faults), aborted (Ctrl+C), error
 
 ## new scenarios
 
@@ -43,15 +43,23 @@ a scenario can have one fault, right now only `lidar_dropout` (example in scenar
       - type: lidar_dropout
         start_after_s: 30   # sim seconds after engage
         duration_s: 10
+        max_time_to_stop_s: 10
 
 the runner sits between awsim and autoware and passes the lidar through, except during the fault where it drops
 it. this needs driveguard-env's `0002-driveguard-lidar-input.patch` on autoware, and doesnt work with `--attach`.
 
+a fault run is scored on how the car reacted to the fault, not on reaching the goal. it passes if the car stops
+within `max_time_to_stop_s` of the first dropped scan, else fail_no_stop. stopped = slower than `stuck_speed_mps`
+for `stopped_hold_s` in a row (default 2 s, can be set in the scenario). the drive still goes on after the fault, and
+how it ended (reached the goal, stuck, ...) is saved as `drive_result` but doesnt change the verdict.
+
 the run is an error if autoware can still get lidar without going through the runner, or if the drive ends before
 the fault starts.
 
-result.json shows when the fault happened under `fault`, and what autoware did about it (emergency stops etc)
-under `diagnostics.mrm_events`.
+result.json has:
+- `fault`: the planned window and when scans were really dropped (`dropped_sim_s`)
+- `fault_score`: time to stop and distance driven after the fault, plus the limits it was scored against
+- `diagnostics.mrm_events`: what autoware itself did about it (emergency stops etc), not part of the score
 
 ## tests
 
@@ -65,4 +73,7 @@ gpu/awsim/autoware.
 - metrics come from autoware's own pose (/api/vehicle/kinematics), should come from the sim. is
   /sensing/gnss/pose noise free?
 - awsim traffic isnt seeded so runs can differ
-- no pass/fail criteria for how the stack reacts to a fault yet, still has to reach the goal
+- fault scoring uses autoware's pose too (see above). max_time_to_stop_s in the example is a placeholder
+- a fault run where the car stops and stays stopped still waits stuck_timeout_s before the run ends
+- if the car is already stopped (red light) when the fault starts it counts as stopping right away. start faults
+  where the car is driving

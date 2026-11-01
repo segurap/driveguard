@@ -33,17 +33,19 @@ def test_fault_is_parsed(tmp_path):
     f = tmp_path / "s.yaml"
     f.write_text(
         "name: s\ngoal: {x: 1, y: 2}\nfaults:\n"
-        "  - {type: lidar_dropout, start_after_s: 30, duration_s: 10}\n"
+        "  - {type: lidar_dropout, start_after_s: 30, duration_s: 10, max_time_to_stop_s: 5}\n"
     )
-    assert load_scenario(f).faults == (Fault("lidar_dropout", 30.0, 10.0),)
+    assert load_scenario(f).faults == (Fault("lidar_dropout", 30.0, 10.0, 5.0),)
 
 
 @pytest.mark.parametrize(
     "fault",
     [
-        "{type: camera_dropout, start_after_s: 30, duration_s: 10}",  # unknown type
-        "{type: lidar_dropout, start_after_s: 30, duration_s: 0}",
-        "{type: lidar_dropout, start_after_s: 30, duration: 10}",  # typo'd key
+        "{type: camera_dropout, start_after_s: 30, duration_s: 10, max_time_to_stop_s: 5}",  # unknown type
+        "{type: lidar_dropout, start_after_s: 30, duration_s: 0, max_time_to_stop_s: 5}",
+        "{type: lidar_dropout, start_after_s: 30, duration: 10, max_time_to_stop_s: 5}",  # typo'd key
+        "{type: lidar_dropout, start_after_s: 30, duration_s: 10}",  # no pass/fail limit
+        "{type: lidar_dropout, start_after_s: 30, duration_s: 10, max_time_to_stop_s: 0}",
     ],
 )
 def test_bad_fault_is_rejected(tmp_path, fault):

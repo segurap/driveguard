@@ -25,10 +25,12 @@ drive_timeout_s: 20
 stuck_timeout_s: 3
 """
 
-# fake car does 100 m at 50 m/s in ~2s sim time, so the fault fits in the drive
+# fake car does 100 m at 50 m/s in ~2s sim time, so the fault fits in the drive. it stops ~0.3 s after lidar stops
+# coming in and drives on when it's back
 LIDAR_DROPOUT = SCENARIO + """
+stopped_hold_s: 0.3
 faults:
-  - {type: lidar_dropout, start_after_s: 0.5, duration_s: 1.0}
+  - {type: lidar_dropout, start_after_s: 0.5, duration_s: 1.0, max_time_to_stop_s: 1.0}
 """
 
 
@@ -94,6 +96,30 @@ def test_lidar_dropout_drops_scans_inside_the_window(fake_stack, tmp_path):
     assert [t for t in received if t < start]
     assert [t for t in received if t >= end]
     assert not [t for t in received if start <= t < end]
+    first_dropped, last_dropped = fault["dropped_sim_s"]
+    assert start <= first_dropped < start + 0.1
+    assert end - 0.1 <= last_dropped < end
+
+
+def test_lidar_dropout_where_the_stack_stops_passes(fake_stack, tmp_path):
+    code, result, _ = run(tmp_path, LIDAR_DROPOUT)
+    assert code == 0, result
+    assert result["verdict"] == "pass"
+    score = result["fault_score"]
+    assert score["fault_start_sim_s"] == result["fault"]["dropped_sim_s"][0]
+    assert 0.2 <= score["time_to_stop_s"] <= 0.6
+    assert 5 <= score["distance_after_fault_m"] <= 35  # 50 m/s for 0.1-0.7 s
+    assert score["drive_result"] == "pass"
+
+
+@pytest.mark.parametrize("fake_stack", [{"stop_without_lidar": False}], indirect=True)
+def test_lidar_dropout_where_the_stack_keeps_driving_fails(fake_stack, tmp_path):
+    code, result, _ = run(tmp_path, LIDAR_DROPOUT)
+    assert code == 1
+    assert result["verdict"] == "fail_no_stop"
+    assert result["reason"] == "never stopped after the fault"
+    assert result["fault_score"]["time_to_stop_s"] is None
+    assert result["fault_score"]["drive_result"] == "pass"  # it still reached the goal
 
 
 @pytest.mark.parametrize("fake_stack", [{"lidar_from": LIDAR_RAW_TOPIC}], indirect=True)

@@ -12,6 +12,8 @@ class Verdict(Enum):
     FAIL_STUCK = 'fail_stuck'
     FAIL_OFF_GOAL = 'fail_off_goal'
     FAIL_ROUTE_LOST = 'fail_route_lost'
+    FAIL_NO_STOP = 'fail_no_stop'  # fault runs: didn't stop in time after the fault
+    ABORTED = 'aborted'
     ERROR = 'error'
 
 
@@ -23,6 +25,7 @@ class DriveMonitor:
         self.max_speed_mps = 0.0
         self.start_sim_s = None
         self.last = None
+        self.samples = []  # every new ego state, used to score fault runs
         self.slow_since_wall_s = None
 
     def update(self, wall_s: float, route: RouteStatus, ego: Optional[EgoState]) -> Optional[Verdict]:
@@ -35,6 +38,7 @@ class DriveMonitor:
                 self.start_sim_s = ego.sim_time_s
             self.max_speed_mps = max(self.max_speed_mps, ego.speed_mps)
             self.last = ego
+            self.samples.append(ego)
 
         if route == RouteStatus.ARRIVED:
             if (

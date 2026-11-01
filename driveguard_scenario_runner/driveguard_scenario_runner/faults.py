@@ -30,6 +30,8 @@ class LidarDropout:
         self.end_s = None
         self.dropped = 0
         self.forwarded = 0
+        self.first_dropped_s = None  # sim stamps of the first and last dropped scan, when the fault really happened
+        self.last_dropped_s = None
         self.ended = False
         self.lock = threading.Lock()
 
@@ -54,6 +56,9 @@ class LidarDropout:
         with self.lock:
             if self.start_s is not None and self.start_s <= stamp < self.end_s:
                 self.dropped += 1
+                if self.first_dropped_s is None:
+                    self.first_dropped_s = stamp
+                self.last_dropped_s = stamp
                 return
             if self.end_s is not None and stamp >= self.end_s:
                 self.ended = True
@@ -78,11 +83,16 @@ class LidarDropout:
             window = None
             if self.start_s is not None:
                 window = [round(self.start_s, 3), round(self.end_s, 3)]
+            dropped_window = None
+            if self.first_dropped_s is not None:
+                dropped_window = [round(self.first_dropped_s, 3), round(self.last_dropped_s, 3)]
             return {
                 "type": self.fault.type,
                 "start_after_s": self.fault.start_after_s,
                 "duration_s": self.fault.duration_s,
+                "max_time_to_stop_s": self.fault.max_time_to_stop_s,
                 "window_sim_s": window,
+                "dropped_sim_s": dropped_window,
                 "dropped": self.dropped,
                 "forwarded": self.forwarded,
             }
