@@ -15,6 +15,7 @@ from autoware_adapi_v1_msgs.srv import (
     SetRoutePoints,
 )
 from geometry_msgs.msg import Pose, PoseWithCovarianceStamped
+from autoware_perception_msgs.msg import TrafficLightGroupArray
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
@@ -164,6 +165,26 @@ class AutowareAdapter(StackAdapter):
         else:
             raise AdapterError("route planner still not ready after 30s")
         self._wait_for("the route to be set", lambda: self.route_status() == RouteStatus.SET, 10.0)
+
+    def wait_for_traffic_lights(self, timeout_s: float) -> None:
+        topic = "/perception/traffic_light_recognition/traffic_signals"
+        received_at = None
+
+        def on_signals(_msg):
+            nonlocal received_at
+            received_at = time.monotonic()
+
+        # Subscribe only after routing. Volatile durability excludes retained
+        # samples; readiness requires a new delivery rather than a discovered topic.
+        subscription = self.node.create_subscription(TrafficLightGroupArray, topic, on_signals, REALTIME_QOS)
+        try:
+            self._wait_for(
+                f"fresh traffic-light output on {topic}",
+                lambda: received_at is not None and time.monotonic() - received_at < 2.0,
+                timeout_s,
+            )
+        finally:
+            self.node.destroy_subscription(subscription)
 
     def engage(self, timeout_s: float) -> None:
         deadline = time.monotonic() + timeout_s

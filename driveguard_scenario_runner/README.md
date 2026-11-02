@@ -45,6 +45,18 @@ GPU host, run the environment's `host/host-up.sh` on the host before entering th
 container. On a Cloud GPU with the container's display already running, no separate
 `host-up.sh` step is needed.
 
+The baseline sets `require_traffic_lights: true`. After the route is accepted, the
+runner waits for a new message on Autoware's traffic-signal output before engaging.
+Its `stack_ready_timeout_s: 900` is a maximum for each readiness stage, not a fixed
+delay or a total startup deadline. The traffic-light wait has its own deadline after
+routing and returns as soon as output arrives; a timeout produces `error` before the
+drive starts. Other scenarios default to `require_traffic_lights: false`.
+
+On a new GPU, the fine detector and car/pedestrian classifiers may need to build
+TensorRT engines. This check verifies live output delivery, not detection accuracy
+or the presence of a particular signal. You can still use the existing environment
+launchers for warm-up, then invoke `run.sh --attach`. In normal launch mode the adapter
+uses `autoware_LTerm2` to apply that same environment setup automatically.
 
 exit codes: 0 = pass, 1 = stack failed the scenario, 2 = setup error / couldnt run
 
