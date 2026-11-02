@@ -22,6 +22,18 @@ this launches awsim and autoware itself and shuts them down after (needs gpu + d
 If you already have them up from autoware_LTerm1/LTerm2 use `--attach` instead. --attach only works once per
 awsim session since the car doesnt go back to spawn after a drive.
 
+The baseline sets `require_traffic_lights: true`. After the route is accepted, the
+runner waits for a new message on Autoware's traffic-signal output before engaging.
+Its `stack_ready_timeout_s: 900` is a maximum for each readiness stage, not a fixed
+delay or a total startup deadline. The traffic-light wait has its own deadline after
+routing and returns as soon as output arrives; a timeout produces `error` before the
+drive starts. Other scenarios default to `require_traffic_lights: false`.
+
+On a new GPU, the fine detector and car/pedestrian classifiers may need to build
+TensorRT engines. This check verifies live output delivery, not detection accuracy
+or the presence of a particular signal. You can still use the existing environment
+launchers for warm-up, then run with `--attach`.
+
 exit codes: 0 = pass, 1 = stack failed the scenario, 2 = setup error / couldnt run / aborted with Ctrl+C
 
 results go in `results/<timestamp>_<scenario>/`: result.json (verdict, reason, metrics, diagnostics, versions +

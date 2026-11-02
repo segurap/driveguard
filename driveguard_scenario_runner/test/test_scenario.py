@@ -21,6 +21,13 @@ def test_unknown_key_is_rejected(tmp_path):
         load_scenario(f)
 
 
+def test_traffic_light_requirement_rejects_quoted_boolean(tmp_path):
+    f = tmp_path / "bad.yaml"
+    f.write_text('name: s\ngoal: {x: 1, y: 2}\nrequire_traffic_lights: "false"\n')
+    with pytest.raises(ScenarioError, match="require_traffic_lights"):
+        load_scenario(f)
+
+
 @pytest.mark.parametrize("yaw", [0.0, 0.5966, -2.55, math.pi])
 def test_quaternion_round_trips_yaw(yaw):
     qx, qy, qz, qw = Pose2D(0, 0, yaw=yaw).quaternion()

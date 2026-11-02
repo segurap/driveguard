@@ -38,6 +38,10 @@ class StackAdapter(ABC):
     def set_goal(self, goal: Pose2D) -> None:
         """Plan a route to `goal`. Raises AdapterError if the stack rejects it."""
 
+    def wait_for_traffic_lights(self, timeout_s: float) -> None:
+        """Wait for live traffic-light output after routing, when the scenario requires it."""
+        raise AdapterError("this stack adapter does not support traffic-light readiness checks")
+
     @abstractmethod
     def engage(self, timeout_s: float) -> None:
         """Hand control to the stack so it starts driving. Raises AdapterError if it can't."""

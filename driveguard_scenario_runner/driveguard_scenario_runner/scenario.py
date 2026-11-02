@@ -38,6 +38,7 @@ class Scenario:
     initial_pose: Optional[Pose2D] = None
     description: str = ""
     stack_ready_timeout_s: float = 300.0
+    require_traffic_lights: bool = False
     drive_timeout_s: float = 600.0
     stuck_timeout_s: float = 120.0
     stuck_speed_mps: float = 0.1  # below this counts as stopped
@@ -75,6 +76,8 @@ def _fault(d):
 def load_scenario(path):
     try:
         data = yaml.safe_load(Path(path).read_text())
+        if "require_traffic_lights" in data and not isinstance(data["require_traffic_lights"], bool):
+            raise ValueError("require_traffic_lights must be a YAML boolean (true or false)")
         data["goal"] = _pose(data["goal"])
         if "initial_pose" in data:
             data["initial_pose"] = _pose(data["initial_pose"])

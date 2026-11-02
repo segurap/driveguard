@@ -136,3 +136,21 @@ def test_fault_that_never_starts_is_an_error(fake_stack, tmp_path):
     assert result["verdict"] == "error"
     assert "before the fault started" in result["reason"]
     assert result["fault"]["dropped"] == 0
+
+
+@pytest.mark.parametrize("fake_stack", [{"traffic_light_delay_s": 1.0}], indirect=True)
+def test_required_traffic_lights_arrive_before_engage(fake_stack, tmp_path):
+    code, result, _ = run(tmp_path, SCENARIO + "require_traffic_lights: true\n")
+    assert code == 0, result
+    assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
+
+
+@pytest.mark.parametrize("fake_stack", [{}, {"publish_traffic_before_route": True}], indirect=True)
+def test_missing_or_retained_traffic_lights_never_engage(fake_stack, tmp_path):
+    scenario_text = SCENARIO.replace("stack_ready_timeout_s: 20", "stack_ready_timeout_s: 2")
+    code, result, _ = run(tmp_path, scenario_text + "require_traffic_lights: true\n")
+    assert code == 2, result
+    assert result["verdict"] == "error"
+    assert "traffic-light output" in result["reason"]
+    assert "autonomous" not in fake_stack.calls
+    assert result["metrics"] == {}
