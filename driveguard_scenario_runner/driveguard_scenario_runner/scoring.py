@@ -1,6 +1,6 @@
 """How the car reacted to a fault, worked out from the monitor's samples after the run."""
 
-import math
+from .monitor import traveled_m
 
 
 def fault_metrics(samples, fault_start_s, stopped_speed_mps, stopped_hold_s):
@@ -27,7 +27,7 @@ def fault_metrics(samples, fault_start_s, stopped_speed_mps, stopped_hold_s):
         if stopped_at_s is not None and ego.sim_time_s > stopped_at_s:
             break
         if previous is not None:
-            distance_m += math.hypot(ego.x - previous.x, ego.y - previous.y)
+            distance_m += traveled_m(previous, ego)
         previous = ego
 
     time_to_stop_s = None

@@ -185,11 +185,11 @@ def main(argv=None):
             stack.wait_for_traffic_lights(scenario.stack_ready_timeout_s)
             log("Traffic-light output ready")
 
-        start_ego = stack.ego_state()
+        start_ego = sim.ego_state()
         stack.engage(timeout_s=60.0)
         log("Engaged, driving")
         if dropout:
-            dropout.arm(stack.ego_state().sim_time_s)
+            dropout.arm(sim.ego_state().sim_time_s)
             log(f"LiDAR dropout in {dropout.fault.start_after_s:g}s for {dropout.fault.duration_s:g}s")
 
         monitor = DriveMonitor(scenario, start_wall_s=time.monotonic())
@@ -199,7 +199,7 @@ def main(argv=None):
         fault_started = False
         fault_ended = False
         while verdict is None:
-            verdict = monitor.update(time.monotonic(), stack.route_status(), stack.ego_state())
+            verdict = monitor.update(time.monotonic(), stack.route_status(), sim.ego_state())
             if dropout:
                 dropped, ended = dropout.progress()
                 if dropped > 0 and not fault_started:

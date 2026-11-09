@@ -19,6 +19,7 @@ class EgoState:
     x: float
     y: float
     speed_mps: float
+    position_sim_s: float  # when x/y were measured; lags sim_time_s because the position source is slower
 
 
 class AdapterError(RuntimeError):
@@ -49,11 +50,6 @@ class StackAdapter(ABC):
     @abstractmethod
     def route_status(self) -> RouteStatus:
         pass
-
-    @abstractmethod
-    def ego_state(self) -> Optional[EgoState]:
-        # None until first msg
-        ...
 
     def diagnostics(self) -> dict:
         """Optional stack-specific health signals, reported in a separate column from the score."""
