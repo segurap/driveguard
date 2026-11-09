@@ -17,6 +17,9 @@ from driveguard_scenario_runner.autoware_adapter import API_QOS, REALTIME_QOS
 from driveguard_scenario_runner.awsim import READY_TOPIC
 from driveguard_scenario_runner.faults import LIDAR_INJECTED_TOPIC, LIDAR_RAW_TOPIC
 
+# speed changes at this rate rather than jumping, so the runner's 10 Hz speed samples integrate to the distance driven
+ACCEL_MPS2 = 100.0
+
 
 class FakeAutoware(Node):
     def __init__(
@@ -35,6 +38,7 @@ class FakeAutoware(Node):
         self.reject_route = reject_route
         self.stop_without_lidar = stop_without_lidar
         self.x, self.y = 0.0, 0.0
+        self.current_speed = 0.0
         self.goal = None
         self.sim_time = 100.0
         self.calls = []
@@ -140,7 +144,12 @@ class FakeAutoware(Node):
         if driving and not lidar_lost:
             dx, dy = self.goal[0] - self.x, self.goal[1] - self.y
             remaining = math.hypot(dx, dy)
-            travel = min(remaining, self.speed * dt)
+            target = min(self.speed, math.sqrt(2 * ACCEL_MPS2 * remaining))  # brake to stop at the goal
+            if target > self.current_speed:
+                self.current_speed = min(target, self.current_speed + ACCEL_MPS2 * dt)
+            else:
+                self.current_speed = max(target, self.current_speed - ACCEL_MPS2 * dt)
+            travel = min(remaining, self.current_speed * dt)
             if remaining > 0:
                 self.x += dx / remaining * travel
                 self.y += dy / remaining * travel
