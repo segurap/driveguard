@@ -82,10 +82,11 @@ gpu/awsim/autoware.
 
 ## TODO / known issues
 
-- metrics come from autoware's own pose (/api/vehicle/kinematics), should come from the sim. is
-  /sensing/gnss/pose noise free?
+- metrics come from what awsim publishes, not autoware: speed from /vehicle/status/velocity_status (30 Hz) and
+  position from /sensing/gnss/pose (1 Hz, ~0.7 m ahead of base_link). distances integrate speed. awsim v2.0.1 has
+  no /awsim/ground_truth topic and nothing for collisions, so collisions aren't scored
 - awsim traffic isnt seeded so runs can differ
-- fault scoring uses autoware's pose too (see above). max_time_to_stop_s in the example is a placeholder
+- max_time_to_stop_s in the example is a placeholder
 - a fault run where the car stops and stays stopped still waits stuck_timeout_s before the run ends
 - if the car is already stopped (red light) when the fault starts it counts as stopping right away. start faults
   where the car is driving
