@@ -7,7 +7,6 @@ from autoware_adapi_v1_msgs.msg import (
     MrmState,
     OperationModeState,
     RouteState,
-    VehicleKinematics,
 )
 from autoware_adapi_v1_msgs.srv import (
     ChangeOperationMode,
@@ -20,7 +19,7 @@ from autoware_perception_msgs.msg import TrafficLightGroupArray
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
-from .adapter import AdapterError, EgoState, RouteStatus, StackAdapter
+from .adapter import AdapterError, RouteStatus, StackAdapter
 from .processes import ManagedProcess
 from .scenario import Pose2D
 
@@ -51,7 +50,6 @@ class AutowareAdapter(StackAdapter):
         self._localization = None
         self._route = None
         self._mode = None
-        self._kinematics = None
         self._mrm_events = []
 
         self.process = None
@@ -75,7 +73,6 @@ class AutowareAdapter(StackAdapter):
         )
         node.create_subscription(RouteState, "/api/routing/state", self._on_route, API_QOS)
         node.create_subscription(OperationModeState, "/api/operation_mode/state", self._on_mode, API_QOS)
-        node.create_subscription(VehicleKinematics, "/api/vehicle/kinematics", self._on_kinematics, REALTIME_QOS)
         node.create_subscription(MrmState, "/api/fail_safe/mrm_state", self._on_mrm, API_QOS)
 
         self._initialize = node.create_client(InitializeLocalization, "/api/localization/initialize")
@@ -86,7 +83,6 @@ class AutowareAdapter(StackAdapter):
     def _on_localization(self, msg): self._localization = msg
     def _on_route(self, msg): self._route = msg
     def _on_mode(self, msg): self._mode = msg
-    def _on_kinematics(self, msg): self._kinematics = msg
 
     def _on_mrm(self, msg):
         # keep every change, not just the last one, or a short mrm during a fault gets lost
@@ -225,15 +221,6 @@ class AutowareAdapter(StackAdapter):
     def route_status(self) -> RouteStatus:
         msg = self._route
         return RouteStatus.UNKNOWN if msg is None else _ROUTE_STATUS.get(msg.state, RouteStatus.UNKNOWN)
-
-    def ego_state(self) -> Optional[EgoState]:
-        msg = self._kinematics
-        if msg is None:
-            return None
-        stamp = msg.pose.header.stamp
-        p = msg.pose.pose.pose.position
-        v = msg.twist.twist.twist.linear
-        return EgoState(sim_time_s=stamp.sec + stamp.nanosec * 1e-9, x=p.x, y=p.y, speed_mps=abs(v.x))
 
     def diagnostics(self) -> dict:
         mode = self._mode

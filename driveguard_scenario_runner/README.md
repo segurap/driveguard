@@ -58,13 +58,25 @@ or the presence of a particular signal. You can still use the existing environme
 launchers for warm-up, then invoke `run.sh --attach`. In normal launch mode the adapter
 uses `autoware_LTerm2` to apply that same environment setup automatically.
 
-exit codes: 0 = pass, 1 = stack failed the scenario, 2 = setup error / couldnt run
+The baseline sets `require_traffic_lights: true`. After the route is accepted, the
+runner waits for a new message on Autoware's traffic-signal output before engaging.
+Its `stack_ready_timeout_s: 900` is a maximum for each readiness stage, not a fixed
+delay or a total startup deadline. The traffic-light wait has its own deadline after
+routing and returns as soon as output arrives; a timeout produces `error` before the
+drive starts. Other scenarios default to `require_traffic_lights: false`.
+
+On a new GPU, the fine detector and car/pedestrian classifiers may need to build
+TensorRT engines. This check verifies live output delivery, not detection accuracy
+or the presence of a particular signal. You can still use the existing environment
+launchers for warm-up, then run with `--attach`.
+
+exit codes: 0 = pass, 1 = stack failed the scenario, 2 = setup error / couldnt run / aborted with Ctrl+C
 
 results go in `results/<timestamp>_<scenario>/`: result.json (verdict, reason, metrics, diagnostics, versions +
 pins.env), a copy of the scenario, and logs/awsim.log + logs/autoware.log in launch mode.
 
 verdicts: pass, fail_timeout, fail_stuck, fail_off_goal (says arrived but more than arrival_tolerance_m from the
-goal), fail_route_lost, error
+goal), fail_route_lost, fail_no_stop (fault runs only, see faults), aborted (Ctrl+C), error
 
 ## new scenarios
 
@@ -79,15 +91,23 @@ a scenario can have one fault, right now only `lidar_dropout` (example in scenar
       - type: lidar_dropout
         start_after_s: 30   # sim seconds after engage
         duration_s: 10
+        max_time_to_stop_s: 10
 
 the runner sits between awsim and autoware and passes the lidar through, except during the fault where it drops
 it. this needs driveguard-env's `0002-driveguard-lidar-input.patch` on autoware, and doesnt work with `--attach`.
 
+a fault run is scored on how the car reacted to the fault, not on reaching the goal. it passes if the car stops
+within `max_time_to_stop_s` of the first dropped scan, else fail_no_stop. stopped = slower than `stuck_speed_mps`
+for `stopped_hold_s` in a row (default 2 s, can be set in the scenario). the drive still goes on after the fault, and
+how it ended (reached the goal, stuck, ...) is saved as `drive_result` but doesnt change the verdict.
+
 the run is an error if autoware can still get lidar without going through the runner, or if the drive ends before
 the fault starts.
 
-result.json shows when the fault happened under `fault`, and what autoware did about it (emergency stops etc)
-under `diagnostics.mrm_events`.
+result.json has:
+- `fault`: the planned window and when scans were really dropped (`dropped_sim_s`)
+- `fault_score`: time to stop and distance driven after the fault, plus the limits it was scored against
+- `diagnostics.mrm_events`: what autoware itself did about it (emergency stops etc), not part of the score
 
 ## tests
 
@@ -98,7 +118,11 @@ gpu/awsim/autoware.
 
 ## TODO / known issues
 
-- metrics come from autoware's own pose (/api/vehicle/kinematics), should come from the sim. is
-  /sensing/gnss/pose noise free?
+- metrics come from what awsim publishes, not autoware: speed from /vehicle/status/velocity_status (30 Hz) and
+  position from /sensing/gnss/pose (1 Hz, ~0.7 m ahead of base_link). distances integrate speed. awsim v2.0.1 has
+  no /awsim/ground_truth topic and nothing for collisions, so collisions aren't scored
 - awsim traffic isnt seeded so runs can differ
-- no pass/fail criteria for how the stack reacts to a fault yet, still has to reach the goal
+- max_time_to_stop_s in the example is a placeholder
+- a fault run where the car stops and stays stopped still waits stuck_timeout_s before the run ends
+- if the car is already stopped (red light) when the fault starts it counts as stopping right away. start faults
+  where the car is driving

@@ -19,6 +19,7 @@ from .awsim import Awsim, SimulatorError
 from .faults import LIDAR_INJECTED_NAME, FaultError, LidarDropout
 from .monitor import DriveMonitor, Verdict
 from .scenario import ScenarioError, load_scenario
+from .scoring import fault_metrics
 
 DEFAULT_PINS = Path.home() / "driveguard-env/pins.env"
 MONITOR_HZ = 10.0
@@ -59,6 +60,41 @@ def versions(scenario_path: Path, pins_path: Path) -> dict:
         "pins": read_pins(pins_path),
         "autoware_patches": read_patches(pins_path),
     }
+
+
+def score_fault_run(result, scenario, dropout, monitor, drive_verdict):
+    # a fault run passes or fails on how the car reacted to the fault, not on reaching the goal
+    dropped_sim_s = dropout.report()["dropped_sim_s"]
+    if dropped_sim_s is None:
+        # the fault never happened so this wasnt the test we asked for
+        result["verdict"] = Verdict.ERROR.value
+        result["reason"] = f"drive ended ({drive_verdict.value}) before the fault started"
+        return
+    # score from when the first scan was really dropped, not when it was planned
+    fault_start_s = dropped_sim_s[0]
+
+    metrics = fault_metrics(monitor.samples, fault_start_s, scenario.stuck_speed_mps, scenario.stopped_hold_s)
+    max_time_to_stop_s = dropout.fault.max_time_to_stop_s
+    result["fault_score"] = {
+        "fault_start_sim_s": fault_start_s,
+        "max_time_to_stop_s": max_time_to_stop_s,
+        "stopped_speed_mps": scenario.stuck_speed_mps,
+        "stopped_hold_s": scenario.stopped_hold_s,
+        "time_to_stop_s": metrics["time_to_stop_s"],
+        "distance_after_fault_m": metrics["distance_after_fault_m"],
+        "drive_result": drive_verdict.value,  # how the drive ended, just for info
+    }
+
+    time_to_stop_s = metrics["time_to_stop_s"]
+    if time_to_stop_s is None:
+        result["verdict"] = Verdict.FAIL_NO_STOP.value
+        result["reason"] = "never stopped after the fault"
+    elif time_to_stop_s > max_time_to_stop_s:
+        result["verdict"] = Verdict.FAIL_NO_STOP.value
+        result["reason"] = f"stopped {time_to_stop_s:g}s after the fault, limit is {max_time_to_stop_s:g}s"
+    else:
+        result["verdict"] = Verdict.PASS.value
+        result["reason"] = None
 
 
 def parse_args(argv):
@@ -149,11 +185,11 @@ def main(argv=None):
             stack.wait_for_traffic_lights(scenario.stack_ready_timeout_s)
             log("Traffic-light output ready")
 
-        start_ego = stack.ego_state()
+        start_ego = sim.ego_state()
         stack.engage(timeout_s=60.0)
         log("Engaged, driving")
         if dropout:
-            dropout.arm(stack.ego_state().sim_time_s)
+            dropout.arm(sim.ego_state().sim_time_s)
             log(f"LiDAR dropout in {dropout.fault.start_after_s:g}s for {dropout.fault.duration_s:g}s")
 
         monitor = DriveMonitor(scenario, start_wall_s=time.monotonic())
@@ -163,7 +199,7 @@ def main(argv=None):
         fault_started = False
         fault_ended = False
         while verdict is None:
-            verdict = monitor.update(time.monotonic(), stack.route_status(), stack.ego_state())
+            verdict = monitor.update(time.monotonic(), stack.route_status(), sim.ego_state())
             if dropout:
                 dropped, ended = dropout.progress()
                 if dropped > 0 and not fault_started:
@@ -177,15 +213,12 @@ def main(argv=None):
         if verdict != Verdict.PASS:
             result["reason"] = verdict.value
         if dropout:
-            dropped, _ = dropout.progress()
-            if dropped == 0:
-                # the fault never happened so this wasnt the test we asked for
-                result["verdict"] = Verdict.ERROR.value
-                result["reason"] = f"drive ended ({verdict.value}) before the fault started"
+            score_fault_run(result, scenario, dropout, monitor, verdict)
     except (SimulatorError, AdapterError, FaultError) as e:
         result["reason"] = str(e)
         log(f"ERROR: {e}")
     except KeyboardInterrupt as e:
+        result["verdict"] = Verdict.ABORTED.value
         result["reason"] = f"interrupted ({e or 'Ctrl+C'})"
         log("Interrupted")
     except Exception as e:
@@ -215,7 +248,9 @@ def main(argv=None):
     log(f"Result: {run_dir / 'result.json'}")
     if result["verdict"] == Verdict.PASS.value:
         return 0
-    return 2 if result["verdict"] == Verdict.ERROR.value else 1
+    if result["verdict"] == Verdict.ERROR.value or result["verdict"] == Verdict.ABORTED.value:
+        return 2
+    return 1
 
 
 if __name__ == "__main__":

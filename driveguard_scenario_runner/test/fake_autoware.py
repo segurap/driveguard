@@ -5,17 +5,21 @@ from autoware_adapi_v1_msgs.msg import (
     LocalizationInitializationState,
     OperationModeState,
     RouteState,
-    VehicleKinematics,
 )
 from autoware_adapi_v1_msgs.srv import ChangeOperationMode, ClearRoute, InitializeLocalization, SetRoutePoints
+from autoware_vehicle_msgs.msg import VelocityReport
+from geometry_msgs.msg import PoseStamped
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import PointCloud2
 from autoware_perception_msgs.msg import TrafficLightGroupArray
 
-from driveguard_scenario_runner.autoware_adapter import API_QOS, REALTIME_QOS
-from driveguard_scenario_runner.awsim import READY_TOPIC
+from driveguard_scenario_runner.autoware_adapter import API_QOS
+from driveguard_scenario_runner.awsim import GNSS_POSE_TOPIC, READY_TOPIC, VELOCITY_TOPIC
 from driveguard_scenario_runner.faults import LIDAR_INJECTED_TOPIC, LIDAR_RAW_TOPIC
+
+# speed changes at this rate rather than jumping, so the runner's 10 Hz speed samples integrate to the distance driven
+ACCEL_MPS2 = 100.0
 
 
 class FakeAutoware(Node):
@@ -26,13 +30,16 @@ class FakeAutoware(Node):
         reject_route: bool = False,
         never_move: bool = False,
         lidar_from: str = LIDAR_INJECTED_TOPIC,
+        stop_without_lidar: bool = True,
         traffic_light_delay_s=None,
         publish_traffic_before_route: bool = False,
     ):
         super().__init__("fake_autoware", context=context)
         self.speed = 0.0 if never_move else speed_mps
         self.reject_route = reject_route
+        self.stop_without_lidar = stop_without_lidar
         self.x, self.y = 0.0, 0.0
+        self.current_speed = 0.0
         self.goal = None
         self.sim_time = 100.0
         self.calls = []
@@ -52,7 +59,8 @@ class FakeAutoware(Node):
         )
         self.route_pub = self.create_publisher(RouteState, "/api/routing/state", API_QOS)
         self.mode_pub = self.create_publisher(OperationModeState, "/api/operation_mode/state", API_QOS)
-        self.kin_pub = self.create_publisher(VehicleKinematics, "/api/vehicle/kinematics", REALTIME_QOS)
+        self.velocity_pub = self.create_publisher(VelocityReport, VELOCITY_TOPIC, 10)
+        self.gnss_pub = self.create_publisher(PoseStamped, GNSS_POSE_TOPIC, 10)
         self.lidar_pub = self.create_publisher(PointCloud2, LIDAR_RAW_TOPIC, qos_profile_sensor_data)
         self.create_subscription(PointCloud2, lidar_from, self.on_lidar, qos_profile_sensor_data)
 
@@ -64,7 +72,7 @@ class FakeAutoware(Node):
         self.publish_localization(LocalizationInitializationState.UNINITIALIZED)
         self.publish_route(RouteState.UNSET)
         self.publish_mode(OperationModeState.STOP, available=False)
-        self.create_timer(0.05, self.step)  # 20hz, close to what autoware publishes kinematics at
+        self.create_timer(0.05, self.step)  # 20hz
 
     def publish_localization(self, state):
         self.loc_pub.publish(LocalizationInitializationState(state=state))
@@ -129,26 +137,44 @@ class FakeAutoware(Node):
         dt = 0.05
         self.sim_time += dt
         speed = 0.0
-        if self.mode == OperationModeState.AUTONOMOUS and self.route_state == RouteState.SET and self.goal:
+        # like autoware's emergency stop: stand still while lidar has stopped coming in, drive on when it's back
+        lidar_lost = False
+        if self.stop_without_lidar and self.lidar_received:
+            if self.sim_time - self.lidar_received[-1] > 0.3:
+                lidar_lost = True
+        driving = self.mode == OperationModeState.AUTONOMOUS and self.route_state == RouteState.SET and self.goal
+        if driving and not lidar_lost:
             dx, dy = self.goal[0] - self.x, self.goal[1] - self.y
             remaining = math.hypot(dx, dy)
-            travel = min(remaining, self.speed * dt)
+            target = min(self.speed, math.sqrt(2 * ACCEL_MPS2 * remaining))  # brake to stop at the goal
+            if target > self.current_speed:
+                self.current_speed = min(target, self.current_speed + ACCEL_MPS2 * dt)
+            else:
+                self.current_speed = max(target, self.current_speed - ACCEL_MPS2 * dt)
+            travel = min(remaining, self.current_speed * dt)
             if remaining > 0:
                 self.x += dx / remaining * travel
                 self.y += dy / remaining * travel
             speed = travel / dt
             if math.hypot(self.goal[0] - self.x, self.goal[1] - self.y) < 0.5:
                 self.publish_route(RouteState.ARRIVED)
-        msg = VehicleKinematics()
-        msg.pose.header.stamp.sec = int(self.sim_time)
-        msg.pose.header.stamp.nanosec = int((self.sim_time % 1) * 1e9)
-        msg.pose.pose.pose.position.x, msg.pose.pose.pose.position.y = self.x, self.y
-        msg.twist.twist.twist.linear.x = speed
-        self.kin_pub.publish(msg)
+        else:
+            self.current_speed = 0.0  # stops at once, like an emergency stop
+        velocity = VelocityReport()
+        velocity.header.stamp.sec = int(self.sim_time)
+        velocity.header.stamp.nanosec = int((self.sim_time % 1) * 1e9)
+        velocity.longitudinal_velocity = speed
+        self.velocity_pub.publish(velocity)
 
         self.step_count += 1
+        if self.step_count % 20 == 1:  # gnss at 1hz like awsim, starting on the first step
+            gnss = PoseStamped()
+            gnss.header.stamp = velocity.header.stamp
+            gnss.header.frame_id = "map"
+            gnss.pose.position.x, gnss.pose.position.y = self.x, self.y
+            self.gnss_pub.publish(gnss)
         if self.step_count % 2 == 0:  # lidar at 10hz like awsim
             cloud = PointCloud2()
-            cloud.header.stamp = msg.pose.header.stamp
+            cloud.header.stamp = velocity.header.stamp
             cloud.header.frame_id = "velodyne_top"
             self.lidar_pub.publish(cloud)
