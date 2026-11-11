@@ -17,6 +17,7 @@ goal:
   z: 41.201
   yaw: 1.7522
 
-stack_ready_timeout_s: 300   # includes TensorRT engine builds on a GPU's first launch
+require_traffic_lights: true # wait for live traffic-light output after routing, before engage
+stack_ready_timeout_s: 900   # maximum per readiness stage; return early when ready
 drive_timeout_s: 600
 stuck_timeout_s: 120         # long enough for a red light

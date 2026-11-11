@@ -16,6 +16,7 @@ from autoware_adapi_v1_msgs.srv import (
     SetRoutePoints,
 )
 from geometry_msgs.msg import Pose, PoseWithCovarianceStamped
+from autoware_perception_msgs.msg import TrafficLightGroupArray
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
@@ -24,7 +25,6 @@ from .processes import ManagedProcess
 from .scenario import Pose2D
 
 DEFAULT_AUTOWARE_DIR = Path.home() / "autoware"
-DEFAULT_MAP_DIR = Path.home() / "autoware_map/Shinjuku-Map/map"
 
 API_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 REALTIME_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT, durability=DurabilityPolicy.VOLATILE)
@@ -57,14 +57,9 @@ class AutowareAdapter(StackAdapter):
         self.process = None
         if launch:
             cmd = [
-                "ros2",
-                "launch",
-                "autoware_launch",
-                "e2e_simulator.launch.xml",
-                "vehicle_model:=sample_vehicle",
-                "sensor_model:=awsim_sensor_kit",
-                f"map_path:={DEFAULT_MAP_DIR}",
-                "launch_vehicle_interface:=true",
+                # Reuse the image's preflight, thread limits, and LiDAR
+                # configuration workaround before it execs ros2 launch.
+                str(Path.home() / ".local/bin/autoware_LTerm2"),
                 f"rviz:={'true' if rviz else 'false'}",
             ]
             extra_env = None
@@ -184,6 +179,26 @@ class AutowareAdapter(StackAdapter):
         else:
             raise AdapterError("route planner still not ready after 30s")
         self._wait_for("the route to be set", lambda: self.route_status() == RouteStatus.SET, 10.0)
+
+    def wait_for_traffic_lights(self, timeout_s: float) -> None:
+        topic = "/perception/traffic_light_recognition/traffic_signals"
+        received_at = None
+
+        def on_signals(_msg):
+            nonlocal received_at
+            received_at = time.monotonic()
+
+        # Subscribe only after routing. Volatile durability excludes retained
+        # samples; readiness requires a new delivery rather than a discovered topic.
+        subscription = self.node.create_subscription(TrafficLightGroupArray, topic, on_signals, REALTIME_QOS)
+        try:
+            self._wait_for(
+                f"fresh traffic-light output on {topic}",
+                lambda: received_at is not None and time.monotonic() - received_at < 2.0,
+                timeout_s,
+            )
+        finally:
+            self.node.destroy_subscription(subscription)
 
     def engage(self, timeout_s: float) -> None:
         deadline = time.monotonic() + timeout_s

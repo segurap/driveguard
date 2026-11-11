@@ -144,6 +144,11 @@ def main(argv=None):
         stack.set_goal(scenario.goal)
         log("Route set")
 
+        if scenario.require_traffic_lights:
+            log(f"Waiting up to {scenario.stack_ready_timeout_s:g}s for traffic-light output")
+            stack.wait_for_traffic_lights(scenario.stack_ready_timeout_s)
+            log("Traffic-light output ready")
+
         start_ego = stack.ego_state()
         stack.engage(timeout_s=60.0)
         log("Engaged, driving")

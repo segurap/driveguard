@@ -1,4 +1,5 @@
 import math
+import time
 
 from autoware_adapi_v1_msgs.msg import (
     LocalizationInitializationState,
@@ -10,6 +11,7 @@ from autoware_adapi_v1_msgs.srv import ChangeOperationMode, ClearRoute, Initiali
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import PointCloud2
+from autoware_perception_msgs.msg import TrafficLightGroupArray
 
 from driveguard_scenario_runner.autoware_adapter import API_QOS, REALTIME_QOS
 from driveguard_scenario_runner.awsim import READY_TOPIC
@@ -24,6 +26,8 @@ class FakeAutoware(Node):
         reject_route: bool = False,
         never_move: bool = False,
         lidar_from: str = LIDAR_INJECTED_TOPIC,
+        traffic_light_delay_s=None,
+        publish_traffic_before_route: bool = False,
     ):
         super().__init__("fake_autoware", context=context)
         self.speed = 0.0 if never_move else speed_mps
@@ -34,6 +38,13 @@ class FakeAutoware(Node):
         self.calls = []
         self.lidar_received = []  # stamps of the scans that got to the "stack" through lidar_from
         self.step_count = 0
+        self.traffic_light_delay_s = traffic_light_delay_s
+        self.publish_traffic_before_route = publish_traffic_before_route
+        self.route_set_at = None
+        self.traffic_after_route_published = False
+        self.traffic_pub = self.create_publisher(
+            TrafficLightGroupArray, "/perception/traffic_light_recognition/traffic_signals", API_QOS
+        )
 
         self.create_publisher(PointCloud2, READY_TOPIC, 1)
         self.loc_pub = self.create_publisher(
@@ -84,6 +95,7 @@ class FakeAutoware(Node):
             response.status.message = "fake planner failure"
             return response
         self.goal = (request.goal.position.x, request.goal.position.y)
+        self.route_set_at = time.monotonic()
         self.publish_route(RouteState.SET)
         self.publish_mode(OperationModeState.STOP, available=True)
         response.status.success = True
@@ -105,6 +117,15 @@ class FakeAutoware(Node):
         self.lidar_received.append(msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9)
 
     def step(self):
+        if self.route_set_at is None and self.publish_traffic_before_route:
+            # Retain a pre-route sample to ensure the readiness subscriber ignores it.
+            self.traffic_pub.publish(TrafficLightGroupArray())
+        elif (self.route_set_at is not None and self.traffic_light_delay_s is not None
+              and time.monotonic() - self.route_set_at >= self.traffic_light_delay_s):
+            if not self.traffic_after_route_published:
+                self.calls.append("traffic_signals")
+                self.traffic_after_route_published = True
+            self.traffic_pub.publish(TrafficLightGroupArray())
         dt = 0.05
         self.sim_time += dt
         speed = 0.0
