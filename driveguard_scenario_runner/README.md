@@ -73,7 +73,7 @@ warm-up, then invoke `run.sh --attach`. In normal launch mode the adapter uses
 
 exit codes: 0 = pass, 1 = stack failed the scenario, 2 = setup error / couldnt run / aborted with Ctrl+C
 
-results go in `results/<timestamp>_<scenario>/`: result.json (verdict, reason, metrics, diagnostics, versions +
+results go in `results/<UTC timestamp>_<scenario>/`: result.json (verdict, reason, metrics, diagnostics, versions +
 pins.env), a copy of the scenario, and logs/awsim.log + logs/autoware.log in launch mode.
 
 verdicts: pass, fail_timeout, fail_stuck, fail_off_goal (says arrived but more than arrival_tolerance_m from the
