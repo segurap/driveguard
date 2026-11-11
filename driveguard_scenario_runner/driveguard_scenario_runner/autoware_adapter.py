@@ -24,7 +24,6 @@ from .processes import ManagedProcess
 from .scenario import Pose2D
 
 DEFAULT_AUTOWARE_DIR = Path.home() / "autoware"
-DEFAULT_MAP_DIR = Path.home() / "autoware_map/Shinjuku-Map/map"
 
 API_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 REALTIME_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT, durability=DurabilityPolicy.VOLATILE)
@@ -56,14 +55,9 @@ class AutowareAdapter(StackAdapter):
         self.process = None
         if launch:
             cmd = [
-                "ros2",
-                "launch",
-                "autoware_launch",
-                "e2e_simulator.launch.xml",
-                "vehicle_model:=sample_vehicle",
-                "sensor_model:=awsim_sensor_kit",
-                f"map_path:={DEFAULT_MAP_DIR}",
-                "launch_vehicle_interface:=true",
+                # Reuse the image's preflight, thread limits, and LiDAR
+                # configuration workaround before it execs ros2 launch.
+                str(Path.home() / ".local/bin/autoware_LTerm2"),
                 f"rviz:={'true' if rviz else 'false'}",
             ]
             extra_env = None
