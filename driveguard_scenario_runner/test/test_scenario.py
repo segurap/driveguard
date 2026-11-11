@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from driveguard_scenario_runner.scenario import Pose2D, ScenarioError, load_scenario
+from driveguard_scenario_runner.scenario import Fault, Pose2D, ScenarioError, load_scenario
 
 SCENARIOS = Path(__file__).resolve().parents[1] / "scenarios"
 
@@ -34,3 +34,27 @@ def test_quaternion_round_trips_yaw(yaw):
     assert (qx, qy) == (0.0, 0.0)
     assert math.isclose(qx**2 + qy**2 + qz**2 + qw**2, 1.0)
     assert math.isclose(math.atan2(2 * qw * qz, 1 - 2 * qz**2), math.atan2(math.sin(yaw), math.cos(yaw)), abs_tol=1e-9)
+
+
+def test_fault_is_parsed(tmp_path):
+    f = tmp_path / "s.yaml"
+    f.write_text(
+        "name: s\ngoal: {x: 1, y: 2}\nfaults:\n"
+        "  - {type: lidar_dropout, start_after_s: 30, duration_s: 10}\n"
+    )
+    assert load_scenario(f).faults == (Fault("lidar_dropout", 30.0, 10.0),)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "{type: camera_dropout, start_after_s: 30, duration_s: 10}",  # unknown type
+        "{type: lidar_dropout, start_after_s: 30, duration_s: 0}",
+        "{type: lidar_dropout, start_after_s: 30, duration: 10}",  # typo'd key
+    ],
+)
+def test_bad_fault_is_rejected(tmp_path, fault):
+    f = tmp_path / "s.yaml"
+    f.write_text(f"name: s\ngoal: {{x: 1, y: 2}}\nfaults:\n  - {fault}\n")
+    with pytest.raises(ScenarioError):
+        load_scenario(f)

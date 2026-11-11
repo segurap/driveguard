@@ -1,6 +1,6 @@
 # driveguard_scenario_runner
 
-Runs one scenario end to end (no faults yet). Starts AWSIM + Autoware, localizes, sets a route to the goal,
+Runs one scenario end to end, optionally with a fault. Starts AWSIM + Autoware, localizes, sets a route to the goal,
 engages, watches the drive and writes a verdict.
 
 Only talks to autoware through the AD API (`/api/...`) behind `StackAdapter` in adapter.py, so using a different
@@ -71,6 +71,24 @@ goal), fail_route_lost, error
 copy scenarios/shinjuku_spawn_to_lanelet136.yaml and change `goal:`. x/y/heading from rviz "2D Goal Pose", z from a
 nearby point (shinjuku roads are about 41 m). yaw has to match the lane direction or autoware rejects the route
 
+## faults
+
+a scenario can have one fault, right now only `lidar_dropout` (example in scenarios/shinjuku_lidar_dropout.yaml):
+
+    faults:
+      - type: lidar_dropout
+        start_after_s: 30   # sim seconds after engage
+        duration_s: 10
+
+the runner sits between awsim and autoware and passes the lidar through, except during the fault where it drops
+it. this needs driveguard-env's `0002-driveguard-lidar-input.patch` on autoware, and doesnt work with `--attach`.
+
+the run is an error if autoware can still get lidar without going through the runner, or if the drive ends before
+the fault starts.
+
+result.json shows when the fault happened under `fault`, and what autoware did about it (emergency stops etc)
+under `diagnostics.mrm_events`.
+
 ## tests
 
     colcon test --packages-select driveguard_scenario_runner && colcon test-result --verbose
@@ -83,4 +101,4 @@ gpu/awsim/autoware.
 - metrics come from autoware's own pose (/api/vehicle/kinematics), should come from the sim. is
   /sensing/gnss/pose noise free?
 - awsim traffic isnt seeded so runs can differ
-- no fault injection yet
+- no pass/fail criteria for how the stack reacts to a fault yet, still has to reach the goal

@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from fake_autoware import FakeAutoware  # noqa: E402
 
 from driveguard_scenario_runner import runner  # noqa: E402
+from driveguard_scenario_runner.faults import LIDAR_RAW_TOPIC  # noqa: E402
 
 SCENARIO = """
 name: fake_straight
@@ -22,6 +23,12 @@ goal: {x: 100, y: 0, yaw: 0}
 stack_ready_timeout_s: 20
 drive_timeout_s: 20
 stuck_timeout_s: 3
+"""
+
+# fake car does 100 m at 50 m/s in ~2s sim time, so the fault fits in the drive
+LIDAR_DROPOUT = SCENARIO + """
+faults:
+  - {type: lidar_dropout, start_after_s: 0.5, duration_s: 1.0}
 """
 
 
@@ -72,6 +79,37 @@ def test_vehicle_that_never_moves_is_stuck(fake_stack, tmp_path):
     code, result, _ = run(tmp_path)
     assert code == 1
     assert result["verdict"] == "fail_stuck"
+
+
+def test_lidar_dropout_drops_scans_inside_the_window(fake_stack, tmp_path):
+    code, result, _ = run(tmp_path, LIDAR_DROPOUT)
+    assert code == 0, result
+    fault = result["fault"]
+    start, end = fault["window_sim_s"]
+    assert end - start == pytest.approx(1.0)
+    assert 8 <= fault["dropped"] <= 11  # 10hz for 1s
+    assert fault["forwarded"] > 0
+    # the fake stack got lidar before and after the window but nothing inside it
+    received = fake_stack.lidar_received
+    assert [t for t in received if t < start]
+    assert [t for t in received if t >= end]
+    assert not [t for t in received if start <= t < end]
+
+
+@pytest.mark.parametrize("fake_stack", [{"lidar_from": LIDAR_RAW_TOPIC}], indirect=True)
+def test_lidar_fault_with_stack_bypassing_the_relay_is_an_error(fake_stack, tmp_path):
+    code, result, _ = run(tmp_path, LIDAR_DROPOUT)
+    assert code == 2
+    assert result["verdict"] == "error"
+    assert "is the 0002 patch applied" in result["reason"]
+
+
+def test_fault_that_never_starts_is_an_error(fake_stack, tmp_path):
+    code, result, _ = run(tmp_path, LIDAR_DROPOUT.replace("start_after_s: 0.5", "start_after_s: 60"))
+    assert code == 2
+    assert result["verdict"] == "error"
+    assert "before the fault started" in result["reason"]
+    assert result["fault"]["dropped"] == 0
 
 
 @pytest.mark.parametrize("fake_stack", [{"traffic_light_delay_s": 1.0}], indirect=True)

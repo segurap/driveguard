@@ -9,16 +9,26 @@ from autoware_adapi_v1_msgs.msg import (
 )
 from autoware_adapi_v1_msgs.srv import ChangeOperationMode, ClearRoute, InitializeLocalization, SetRoutePoints
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import PointCloud2
 from autoware_perception_msgs.msg import TrafficLightGroupArray
 
 from driveguard_scenario_runner.autoware_adapter import API_QOS, REALTIME_QOS
 from driveguard_scenario_runner.awsim import READY_TOPIC
+from driveguard_scenario_runner.faults import LIDAR_INJECTED_TOPIC, LIDAR_RAW_TOPIC
 
 
 class FakeAutoware(Node):
-    def __init__(self, context=None, speed_mps: float = 50.0, reject_route: bool = False, never_move: bool = False,
-                 traffic_light_delay_s=None, publish_traffic_before_route: bool = False):
+    def __init__(
+        self,
+        context=None,
+        speed_mps: float = 50.0,
+        reject_route: bool = False,
+        never_move: bool = False,
+        lidar_from: str = LIDAR_INJECTED_TOPIC,
+        traffic_light_delay_s=None,
+        publish_traffic_before_route: bool = False,
+    ):
         super().__init__("fake_autoware", context=context)
         self.speed = 0.0 if never_move else speed_mps
         self.reject_route = reject_route
@@ -26,6 +36,8 @@ class FakeAutoware(Node):
         self.goal = None
         self.sim_time = 100.0
         self.calls = []
+        self.lidar_received = []  # stamps of the scans that got to the "stack" through lidar_from
+        self.step_count = 0
         self.traffic_light_delay_s = traffic_light_delay_s
         self.publish_traffic_before_route = publish_traffic_before_route
         self.route_set_at = None
@@ -41,6 +53,8 @@ class FakeAutoware(Node):
         self.route_pub = self.create_publisher(RouteState, "/api/routing/state", API_QOS)
         self.mode_pub = self.create_publisher(OperationModeState, "/api/operation_mode/state", API_QOS)
         self.kin_pub = self.create_publisher(VehicleKinematics, "/api/vehicle/kinematics", REALTIME_QOS)
+        self.lidar_pub = self.create_publisher(PointCloud2, LIDAR_RAW_TOPIC, qos_profile_sensor_data)
+        self.create_subscription(PointCloud2, lidar_from, self.on_lidar, qos_profile_sensor_data)
 
         self.create_service(InitializeLocalization, "/api/localization/initialize", self.on_initialize)
         self.create_service(SetRoutePoints, "/api/routing/set_route_points", self.on_set_route)
@@ -99,6 +113,9 @@ class FakeAutoware(Node):
         response.status.success = True
         return response
 
+    def on_lidar(self, msg):
+        self.lidar_received.append(msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9)
+
     def step(self):
         if self.route_set_at is None and self.publish_traffic_before_route:
             # Retain a pre-route sample to ensure the readiness subscriber ignores it.
@@ -128,3 +145,10 @@ class FakeAutoware(Node):
         msg.pose.pose.pose.position.x, msg.pose.pose.pose.position.y = self.x, self.y
         msg.twist.twist.twist.linear.x = speed
         self.kin_pub.publish(msg)
+
+        self.step_count += 1
+        if self.step_count % 2 == 0:  # lidar at 10hz like awsim
+            cloud = PointCloud2()
+            cloud.header.stamp = msg.pose.header.stamp
+            cloud.header.frame_id = "velodyne_top"
+            self.lidar_pub.publish(cloud)

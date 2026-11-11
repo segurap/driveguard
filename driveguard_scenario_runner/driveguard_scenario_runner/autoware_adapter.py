@@ -4,6 +4,7 @@ from typing import Optional
 
 from autoware_adapi_v1_msgs.msg import (
     LocalizationInitializationState,
+    MrmState,
     OperationModeState,
     RouteState,
     VehicleKinematics,
@@ -45,25 +46,29 @@ def _to_pose(p: Pose2D) -> Pose:
 
 
 class AutowareAdapter(StackAdapter):
-    def __init__(self, node: Node, log_dir: Path, launch: bool = True, rviz: bool = False):
+    def __init__(self, node: Node, log_dir: Path, launch: bool = True, rviz: bool = False, lidar_input=None):
         self.node = node
         self._localization = None
         self._route = None
         self._mode = None
         self._kinematics = None
+        self._mrm_events = []
 
         self.process = None
         if launch:
-            self.process = ManagedProcess(
-                [
-                    # Reuse the image's preflight, thread limits, and LiDAR
-                    # configuration workaround before it execs ros2 launch.
-                    str(Path.home() / ".local/bin/autoware_LTerm2"),
-                    f"rviz:={'true' if rviz else 'false'}",
-                ],
-                log_dir / "autoware.log",
-                cwd=DEFAULT_AUTOWARE_DIR,
-            )
+            cmd = [
+                # Reuse the image's preflight, thread limits, and LiDAR
+                # configuration workaround before it execs ros2 launch.
+                str(Path.home() / ".local/bin/autoware_LTerm2"),
+                f"rviz:={'true' if rviz else 'false'}",
+            ]
+            extra_env = None
+            if lidar_input:
+                # for lidar faults, see faults.py. traffic light occlusion predictor reads raw lidar too
+                cmd.append(f"input_pointcloud_for_traffic_light_occlusion_predictor:=/sensing/lidar/top/{lidar_input}")
+                # used by driveguard-env patches/launcher/autoware_launch/0002-driveguard-lidar-input.patch
+                extra_env = {"DRIVEGUARD_LIDAR_INPUT": lidar_input}
+            self.process = ManagedProcess(cmd, log_dir / "autoware.log", cwd=DEFAULT_AUTOWARE_DIR, extra_env=extra_env)
 
         node.create_subscription(
             LocalizationInitializationState, "/api/localization/initialization_state", self._on_localization, API_QOS
@@ -71,6 +76,7 @@ class AutowareAdapter(StackAdapter):
         node.create_subscription(RouteState, "/api/routing/state", self._on_route, API_QOS)
         node.create_subscription(OperationModeState, "/api/operation_mode/state", self._on_mode, API_QOS)
         node.create_subscription(VehicleKinematics, "/api/vehicle/kinematics", self._on_kinematics, REALTIME_QOS)
+        node.create_subscription(MrmState, "/api/fail_safe/mrm_state", self._on_mrm, API_QOS)
 
         self._initialize = node.create_client(InitializeLocalization, "/api/localization/initialize")
         self._set_route = node.create_client(SetRoutePoints, "/api/routing/set_route_points")
@@ -81,6 +87,14 @@ class AutowareAdapter(StackAdapter):
     def _on_route(self, msg): self._route = msg
     def _on_mode(self, msg): self._mode = msg
     def _on_kinematics(self, msg): self._kinematics = msg
+
+    def _on_mrm(self, msg):
+        # keep every change, not just the last one, or a short mrm during a fault gets lost
+        if self._mrm_events:
+            _, last_state, last_behavior = self._mrm_events[-1]
+            if msg.state == last_state and msg.behavior == last_behavior:
+                return
+        self._mrm_events.append((msg.stamp.sec + msg.stamp.nanosec * 1e-9, msg.state, msg.behavior))
 
     def _localization_state(self):
         return None if self._localization is None else self._localization.state
@@ -227,6 +241,11 @@ class AutowareAdapter(StackAdapter):
             "operation_mode": None if mode is None else mode.mode,
             "autoware_control_enabled": None if mode is None else mode.is_autoware_control_enabled,
             "localization_state": self._localization_state(),
+            # state 1 normal 2 operating 3 succeeded 4 failed, behavior 1 none 2 emergency stop 3 comfortable stop
+            "mrm_events": [
+                {"sim_s": round(t, 3), "state": state, "behavior": behavior}
+                for t, state, behavior in self._mrm_events
+            ],
         }
 
     def stop(self) -> None:
