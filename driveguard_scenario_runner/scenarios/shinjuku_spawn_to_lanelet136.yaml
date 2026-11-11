@@ -1,0 +1,23 @@
+# Baseline drive, no faults: from AWSIM's spawn point ~415 m along the main road through two traffic lights
+# (~165 m and ~357 m), ending on lanelet 136 (straight, 3.0 m wide) before the left turn at ~440 m.
+name: shinjuku_spawn_to_lanelet136
+description: Shinjuku baseline drive from the AWSIM spawn point through two traffic lights to lanelet 136, no faults.
+
+# AWSIM always spawns the ego here. Giving it explicitly makes localization start from the same
+# guess every run; remove it to let Autoware initialize from GNSS instead.
+initial_pose:
+  x: 81377.393
+  y: 49916.910
+  z: 41.242
+  yaw: 0.5894
+
+goal:
+  x: 81714.900
+  y: 50093.004
+  z: 41.201
+  yaw: 1.7522
+
+require_traffic_lights: true # wait for live traffic-light output after routing, before engage
+stack_ready_timeout_s: 900   # maximum per readiness stage; return early when ready
+drive_timeout_s: 600
+stuck_timeout_s: 120         # long enough for a red light
