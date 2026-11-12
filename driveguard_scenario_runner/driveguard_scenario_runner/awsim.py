@@ -80,6 +80,11 @@ class Awsim:
     def _on_velocity(self, msg): self._velocity = msg
     def _on_gnss_pose(self, msg): self._gnss_pose = msg
 
+    def sim_time_s(self) -> Optional[float]:
+        """Latest velocity timestamp, available independently of the GNSS fix."""
+        velocity = self._velocity
+        return None if velocity is None else _seconds(velocity.header.stamp)
+
     def ego_state(self) -> Optional[EgoState]:
         """The simulator's own view of the ego vehicle, None until both topics have arrived.
 

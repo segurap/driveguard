@@ -16,7 +16,7 @@ from rclpy.executors import MultiThreadedExecutor
 from .adapter import AdapterError, RouteStatus
 from .autoware_adapter import DEFAULT_AUTOWARE_DIR, AutowareAdapter
 from .awsim import Awsim, SimulatorError
-from .faults import LIDAR_INJECTED_NAME, FaultError, LidarDropout
+from .faults import GNSS_INJECTED_TOPIC, LIDAR_INJECTED_NAME, FaultError, LidarDropout, ScheduledRelay
 from .monitor import DriveMonitor, Verdict
 from .scenario import ScenarioError, load_scenario
 from .scoring import fault_metrics
@@ -27,6 +27,22 @@ MONITOR_HZ = 10.0
 
 def log(msg: str) -> None:
     print(f"[{datetime.now():%H:%M:%S}] {msg}", flush=True)
+
+
+def arm_fault(dropout, sim, timeout_s=5.0):
+    if isinstance(dropout, ScheduledRelay):
+        dropout.arm(None)  # ScheduledRelay uses its own /clock subscription.
+        return
+    # A full ego state also requires the slower GNSS position; LiDAR needs
+    # only a simulator timestamp from the velocity stream.
+    deadline = time.monotonic() + timeout_s
+    engage_sim_s = sim.sim_time_s()
+    while engage_sim_s is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+        engage_sim_s = sim.sim_time_s()
+    if engage_sim_s is None:
+        raise SimulatorError(f"cannot arm LiDAR fault: no simulator velocity timestamp received within {timeout_s:g}s")
+    dropout.arm(engage_sim_s)
 
 
 def git_commit(path) -> str:
@@ -64,7 +80,16 @@ def versions(scenario_path: Path, pins_path: Path) -> dict:
 
 def score_fault_run(result, scenario, dropout, monitor, drive_verdict):
     # a fault run passes or fails on how the car reacted to the fault, not on reaching the goal
-    dropped_sim_s = dropout.report()["dropped_sim_s"]
+    evidence = dropout.report()
+    if "first_effect" in evidence:
+        if evidence["first_effect"] is not None and (evidence["removal_reason"] != "scheduled" or evidence["pending"]):
+            result["verdict"] = Verdict.ERROR.value
+            result["reason"] = "drive ended before fault removal or delayed messages were delivered"
+            return
+        effect = evidence["first_effect"]
+        dropped_sim_s = [effect["sim_s"]] if effect else None
+    else:
+        dropped_sim_s = evidence["dropped_sim_s"]
     if dropped_sim_s is None:
         # the fault never happened so this wasnt the test we asked for
         result["verdict"] = Verdict.ERROR.value
@@ -73,8 +98,11 @@ def score_fault_run(result, scenario, dropout, monitor, drive_verdict):
     # score from when the first scan was really dropped, not when it was planned
     fault_start_s = dropped_sim_s[0]
 
-    metrics = fault_metrics(monitor.samples, fault_start_s, scenario.stuck_speed_mps, scenario.stopped_hold_s)
     max_time_to_stop_s = dropout.fault.max_time_to_stop_s
+    if max_time_to_stop_s is None:
+        result["fault_score"] = {"fault_start_sim_s": fault_start_s, "drive_result": drive_verdict.value}
+        return
+    metrics = fault_metrics(monitor.samples, fault_start_s, scenario.stuck_speed_mps, scenario.stopped_hold_s)
     result["fault_score"] = {
         "fault_start_sim_s": fault_start_s,
         "max_time_to_stop_s": max_time_to_stop_s,
@@ -152,13 +180,19 @@ def main(argv=None):
     # the relay has to be up before autoware starts, autoware needs lidar to localize
     dropout = None
     lidar_input = None
+    gnss_input = None
     if scenario.faults:
-        dropout = LidarDropout(node, scenario.faults[0])
-        lidar_input = LIDAR_INJECTED_NAME
+        fault = scenario.faults[0]
+        dropout = LidarDropout(node, fault) if fault.type == "lidar_dropout" else ScheduledRelay(node, fault)
+        if fault.type == "lidar_dropout" or fault.target == "lidar":
+            lidar_input = LIDAR_INJECTED_NAME
+        elif fault.type == "gnss_loss" or fault.target == "gnss":
+            gnss_input = GNSS_INJECTED_TOPIC
 
     logs = run_dir / "logs"
     sim = Awsim(node, logs, launch=not args.attach)
-    stack = AutowareAdapter(node, logs, launch=not args.attach, rviz=args.rviz, lidar_input=lidar_input)
+    stack = AutowareAdapter(node, logs, launch=not args.attach, rviz=args.rviz,
+                            lidar_input=lidar_input, gnss_input=gnss_input)
     monitor = None
     t0 = time.monotonic()
 
@@ -189,8 +223,8 @@ def main(argv=None):
         stack.engage(timeout_s=60.0)
         log("Engaged, driving")
         if dropout:
-            dropout.arm(sim.ego_state().sim_time_s)
-            log(f"LiDAR dropout in {dropout.fault.start_after_s:g}s for {dropout.fault.duration_s:g}s")
+            arm_fault(dropout, sim)
+            log(f"{dropout.fault.type} in {dropout.fault.start_after_s:g}s for {dropout.fault.duration_s:g}s")
 
         monitor = DriveMonitor(scenario, start_wall_s=time.monotonic())
         # Count the first meters, driven while engage() was still waiting
@@ -198,23 +232,30 @@ def main(argv=None):
         verdict = None
         fault_started = False
         fault_ended = False
+        next_wiring_check = time.monotonic() + 1.0
         while verdict is None:
             verdict = monitor.update(time.monotonic(), stack.route_status(), sim.ego_state())
             if dropout:
+                if isinstance(dropout, ScheduledRelay) and time.monotonic() >= next_wiring_check:
+                    dropout.check_wiring()
+                    next_wiring_check = time.monotonic() + 1.0
                 dropped, ended = dropout.progress()
                 if dropped > 0 and not fault_started:
-                    log("LiDAR dropout started")
+                    log(f"{dropout.fault.type} started")
                     fault_started = True
                 if ended and not fault_ended:
-                    log("LiDAR dropout ended")
+                    log(f"{dropout.fault.type} ended")
                     fault_ended = True
             time.sleep(1.0 / MONITOR_HZ)
         result["verdict"] = verdict.value
         if verdict != Verdict.PASS:
             result["reason"] = verdict.value
         if dropout:
+            if isinstance(dropout, ScheduledRelay):
+                dropout.check_wiring()
             score_fault_run(result, scenario, dropout, monitor, verdict)
     except (SimulatorError, AdapterError, FaultError) as e:
+        result["verdict"] = Verdict.ERROR.value
         result["reason"] = str(e)
         log(f"ERROR: {e}")
     except KeyboardInterrupt as e:
@@ -222,14 +263,31 @@ def main(argv=None):
         result["reason"] = f"interrupted ({e or 'Ctrl+C'})"
         log("Interrupted")
     except Exception as e:
+        result["verdict"] = Verdict.ERROR.value
         result["reason"] = f"{type(e).__name__}: {e}"
         traceback.print_exc()
     finally:
-        result["diagnostics"] = stack.diagnostics()
+        # Stop callbacks before destroying relay ROS entities, including on early errors.
+        executor.shutdown()
+        spin_thread.join(timeout=5.0)
         if monitor is not None:
             result["metrics"] = monitor.metrics()
         if dropout:
+            if isinstance(dropout, ScheduledRelay):
+                try:
+                    dropout.close()
+                except Exception as exc:
+                    result["verdict"] = Verdict.ERROR.value
+                    result["reason"] = f"fault cleanup failed: {exc}"
+                if dropout.error:
+                    result["verdict"] = Verdict.ERROR.value
+                    result["reason"] = f"fault relay failed: {dropout.error}"
             result["fault"] = dropout.report()
+        try:
+            result["diagnostics"] = stack.diagnostics()
+        except Exception as exc:
+            result["verdict"] = Verdict.ERROR.value
+            result["reason"] = f"diagnostics failed: {exc}"
         result["wall_time_s"] = round(time.monotonic() - t0, 1)
         # print(json.dumps(result, indent=2))
         (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -239,8 +297,6 @@ def main(argv=None):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         stack.stop()
         sim.stop()
-        executor.shutdown()
-        spin_thread.join(timeout=5.0)
         node.destroy_node()
         rclpy.try_shutdown()
 

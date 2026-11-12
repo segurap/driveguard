@@ -17,7 +17,6 @@ goal:
   z: 41.201
   yaw: 1.7522
 
-require_traffic_lights: true # wait for live traffic-light output after routing, before engage
 stack_ready_timeout_s: 900   # maximum per readiness stage; return early when ready
 drive_timeout_s: 600
 stuck_timeout_s: 120         # long enough for a red light

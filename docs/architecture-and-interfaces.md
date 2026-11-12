@@ -196,6 +196,8 @@ The Stack Adapter exposes a small stack-neutral control and observation interfac
 
 ### 3.3 Fault Injector
 
+The detailed lifecycle, timing, wiring and verification contract for LiDAR dropout, GNSS loss and message delay is in [Fault injection design](fault-injection-design.md).
+
 #### Summary
 
 The Fault Injector sits on selected sensor paths between AWSIM and the stack so a fault changes data the stack actually consumes. It applies a scenario's timed LiDAR dropout, GNSS loss, or message delay and emits the actual activation and removal times. Raw and injected streams remain separately identifiable for audit and debugging. It does not alter AWSIM or the selected stack's source and restores normal forwarding when a fault ends or the run aborts.
