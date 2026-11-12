@@ -1,0 +1,119 @@
+{
+  "run_id": "20261112-024229_shinjuku_gnss_loss",
+  "scenario": "shinjuku_gnss_loss",
+  "mode": "launch",
+  "started_at": "2026-11-12T02:42:29+00:00",
+  "versions": {
+    "driveguard": "c64ac0c",
+    "autoware": "c200559",
+    "pins": {
+      "AUTOWARE_COMMIT": "c2005594240cc60d7e143f4ddbbb5d266a8ee019",
+      "CENTERPOINT_REVISION": "v3.0",
+      "AWSIM_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.1/AWSIM-Demo-Lightweight.zip",
+      "AWSIM_SHA256": "ed44242d0c38edb9d0113385bf3381a2ac2316ec031de3e9853a061cbfaee328",
+      "MAP_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.0/Shinjuku-Map.zip",
+      "MAP_SHA256": "f545e05d5ff3df2c7f51c57a8252003bee5777c055482e04dface02b93b579be"
+    },
+    "autoware_patches": [
+      "core/autoware_core/0001-ekf-empty-queue-diagnostics.patch",
+      "launcher/autoware_launch/0001-adapi-diag-timeouts.patch"
+    ]
+  },
+  "verdict": "pass",
+  "reason": null,
+  "metrics": {
+    "drive_sim_time_s": 152.8,
+    "distance_traveled_m": 415.55,
+    "max_speed_mps": 4.27,
+    "final_distance_to_goal_m": 0.75
+  },
+  "diagnostics": {
+    "operation_mode": 1,
+    "autoware_control_enabled": true,
+    "localization_state": 3,
+    "mrm_events": [
+      {
+        "sim_s": 97.24,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 98.14,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 219.84,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 220.34,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 283.84,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 283.94,
+        "state": 3,
+        "behavior": 2
+      },
+      {
+        "sim_s": 284.731,
+        "state": 1,
+        "behavior": 1
+      }
+    ]
+  },
+  "fault": {
+    "type": "gnss_loss",
+    "window_sim_s": [
+      167.469477338,
+      177.469477338
+    ],
+    "first_effect": {
+      "sim_s": 167.989880959,
+      "wall_s": 120186.878488966
+    },
+    "last_effect": {
+      "sim_s": 176.989874581,
+      "wall_s": 120195.873422625
+    },
+    "removal": {
+      "sim_s": 177.469874241,
+      "wall_s": 120196.27139354
+    },
+    "removal_reason": "scheduled",
+    "first_release": null,
+    "last_release": null,
+    "released_delayed": 0,
+    "first_normal_after_removal": {
+      "sim_s": 177.989873873,
+      "wall_s": 120196.873748297
+    },
+    "dropped": 10,
+    "delayed": 0,
+    "forwarded": 276,
+    "pending": 0,
+    "discarded": 0,
+    "overflow": 0,
+    "closed": true,
+    "target": "gnss",
+    "input_topic": "/sensing/gnss/pose_with_covariance",
+    "output_topic": "/sensing/gnss/pose_with_covariance_driveguard",
+    "start_after_s": 30.0,
+    "duration_s": 10.0,
+    "delay_s": null,
+    "max_time_to_stop_s": null,
+    "error": null
+  },
+  "fault_score": {
+    "fault_start_sim_s": 167.989880959,
+    "drive_result": "pass"
+  },
+  "wall_time_s": 303.1
+}
