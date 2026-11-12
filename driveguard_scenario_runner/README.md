@@ -115,7 +115,7 @@ Adding another target requires its topic names and ROS type, appropriate QoS and
 
 The fake-stack tests already subscribe to the injected GNSS topic, so they do not apply or validate this patch. For a real Autoware launch, the pinned configuration needs a stack-side remap. The patch below changes the pose initializer's GNSS input to use `DRIVEGUARD_GNSS_INPUT`, defaulting to the original topic when that variable is unset. It targets `autoware_launch` commit `f942598d44b5769353167c76b784323d5c14c8c7`.
 
-From inside the Runpod container, with the DriveGuard checkout at `~/driveguard_ws/src/driveguard` and Autoware sources at `~/autoware/src/launcher/autoware_launch`, run the no-Git script:
+From inside the GPU container, with the DriveGuard checkout at `~/driveguard_ws/src/driveguard` and Autoware sources at `~/autoware/src/launcher/autoware_launch`, run the no-Git script:
 
 ```bash
 python3 "$HOME/driveguard_ws/src/driveguard/integration/apply_gnss_patch.py"
