@@ -48,7 +48,9 @@ def fake_stack(request):
     executor.shutdown()
     thread.join(timeout=5)
     node.destroy_node()
-    rclpy.shutdown(context=context)
+    # sigterm goes through rclpy's own handler too and that shuts this context down, plain shutdown() then raises
+    # 'rcl_shutdown already called'
+    rclpy.try_shutdown(context=context)
 
 
 def run(tmp_path, scenario_text=SCENARIO):
