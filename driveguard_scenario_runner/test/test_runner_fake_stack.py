@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -65,6 +66,7 @@ def test_drive_to_goal_passes(fake_stack, tmp_path):
     code, result, _ = run(tmp_path)
     assert code == 0, result
     assert result["verdict"] == "pass"
+    assert result["outcome"] == "passed"
     assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
     # Timing of the ROS callbacks and monitor polling affects the integrated distance.
     # test_monitor.py checks the exact integral with controlled samples.
@@ -77,7 +79,34 @@ def test_rejected_route_is_a_setup_error(fake_stack, tmp_path):
     code, result, _ = run(tmp_path)
     assert code == 2
     assert result["verdict"] == "error"
+    assert result["outcome"] == "invalid"
     assert "fake planner failure" in result["reason"]
+
+
+@pytest.mark.parametrize("fake_stack", [{"speed_mps": 1.0}], indirect=True)
+def test_interrupted_run_is_aborted(fake_stack, tmp_path):
+    # 100 m at 1 m/s is still driving when the signal comes. SIGTERM because the runner leaves SIGINT ignored
+    # after each run, so Ctrl+C would only reach the first run in this process
+    done = threading.Event()
+
+    def interrupt_once_engaged():
+        # wait for engage, dont guess how long setup takes
+        while not done.wait(0.1):
+            if "autonomous" in fake_stack.calls:
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+
+    interrupt = threading.Thread(target=interrupt_once_engaged, daemon=True)
+    interrupt.start()
+    try:
+        code, result, _ = run(tmp_path)
+    finally:
+        done.set()
+        interrupt.join(timeout=5)
+    assert code == 2
+    assert result["verdict"] == "aborted"
+    assert result["outcome"] == "aborted"
+    assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
 
 
 @pytest.mark.parametrize("fake_stack", [{"never_move": True}], indirect=True)
@@ -85,6 +114,7 @@ def test_vehicle_that_never_moves_is_stuck(fake_stack, tmp_path):
     code, result, _ = run(tmp_path)
     assert code == 1
     assert result["verdict"] == "fail_stuck"
+    assert result["outcome"] == "failed"
 
 
 def test_lidar_dropout_drops_scans_inside_the_window(fake_stack, tmp_path):
@@ -123,9 +153,20 @@ def test_lidar_dropout_where_the_stack_keeps_driving_fails(fake_stack, tmp_path)
     code, result, _ = run(tmp_path, LIDAR_DROPOUT)
     assert code == 1
     assert result["verdict"] == "fail_no_stop"
+    assert result["outcome"] == "failed"
     assert result["reason"] == "never stopped after the fault"
     assert result["fault_score"]["time_to_stop_s"] is None
     assert result["fault_score"]["drive_result"] == "pass"  # it still reached the goal
+
+
+@pytest.mark.parametrize("fake_stack", [{"publish_sim_state": False}], indirect=True)
+def test_arrival_with_no_sim_data_is_invalid(fake_stack, tmp_path):
+    code, result, _ = run(tmp_path)
+    assert code == 2
+    assert result["verdict"] == "no_sim_data"
+    assert result["outcome"] == "invalid"
+    # it did drive, there's just no evidence
+    assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
 
 
 @pytest.mark.parametrize("fake_stack", [{"lidar_from": LIDAR_RAW_TOPIC}], indirect=True)
@@ -140,6 +181,7 @@ def test_fault_that_never_starts_is_an_error(fake_stack, tmp_path):
     code, result, _ = run(tmp_path, LIDAR_DROPOUT.replace("start_after_s: 0.5", "start_after_s: 60"))
     assert code == 2
     assert result["verdict"] == "error"
+    assert result["outcome"] == "invalid"  # the fault test we asked for never happened
     assert "before the fault started" in result["reason"]
     assert result["fault"]["dropped"] == 0
 
