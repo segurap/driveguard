@@ -205,7 +205,8 @@ the run is an error if autoware can still get lidar without going through the ru
 the fault starts.
 
 result.json has:
-- `fault`: the planned window and when scans were really dropped (`dropped_sim_s`)
+- `fault`: the planned window, when scans were really dropped (`dropped_sim_s`, `injection_error_s` is how late the
+  first one was) and when lidar came back (`restored_sim_s`)
 - `fault_score`: time to stop and distance driven after the fault, plus the limits it was scored against
 - `diagnostics.mrm_events`: what autoware itself did about it (emergency stops etc), not part of the score
 
