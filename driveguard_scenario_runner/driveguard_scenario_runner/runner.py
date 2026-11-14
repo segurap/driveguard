@@ -20,6 +20,7 @@ from .faults import GNSS_INJECTED_TOPIC, LIDAR_INJECTED_NAME, FaultError, LidarD
 from .monitor import DriveMonitor, Verdict
 from .scenario import ScenarioError, load_scenario
 from .scoring import fault_metrics
+from .stack_config import DEFAULT_STACK_CONFIG, StackConfigError, available_configs, commit_matches, load_stack_config
 
 DEFAULT_PINS = Path.home() / "driveguard-env/pins.env"
 MONITOR_HZ = 10.0
@@ -69,10 +70,10 @@ def read_patches(pins_path: Path) -> list:
     return sorted(str(p.relative_to(patches_dir)) for p in patches_dir.rglob("*.patch")) if patches_dir.is_dir() else []
 
 
-def versions(scenario_path: Path, pins_path: Path) -> dict:
+def versions(scenario_path: Path, pins_path: Path, autoware_dir=DEFAULT_AUTOWARE_DIR) -> dict:
     return {
         "driveguard": git_commit(scenario_path.resolve().parent),
-        "autoware": git_commit(DEFAULT_AUTOWARE_DIR),
+        "autoware": git_commit(autoware_dir),
         "pins": read_pins(pins_path),
         "autoware_patches": read_patches(pins_path),
     }
@@ -135,6 +136,11 @@ def parse_args(argv):
         "--pins", type=Path, default=DEFAULT_PINS, help=f"pins file to record (default: {DEFAULT_PINS})"
     )
     parser.add_argument("--awsim-timeout", type=float, default=180.0, help="seconds to wait for AWSIM's scene")
+    parser.add_argument(
+        "--stack-config", default=DEFAULT_STACK_CONFIG,
+        help=f"stack configuration profile name or YAML path (default: {DEFAULT_STACK_CONFIG}; "
+             f"available: {', '.join(available_configs()) or 'none'})",
+    )
     return parser.parse_args(argv)
 
 
@@ -144,6 +150,11 @@ def main(argv=None):
         scenario = load_scenario(args.scenario)
     except (OSError, ScenarioError) as e:
         print(f"Bad scenario: {e}", file=sys.stderr)
+        return 2
+    try:
+        stack_cfg = load_stack_config(args.stack_config)
+    except StackConfigError as e:
+        print(f"Bad stack config: {e}", file=sys.stderr)
         return 2
 
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}_{scenario.name}"
@@ -157,13 +168,32 @@ def main(argv=None):
         "scenario": scenario.name,
         "mode": "attach" if args.attach else "launch",
         "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "versions": versions(args.scenario, args.pins),
+        "versions": versions(args.scenario, args.pins, stack_cfg.autoware_path()),
         "verdict": Verdict.ERROR.value,
         "reason": None,
         "metrics": {},
         "diagnostics": {},
         "fault": None,
     }
+    autoware_commit = git_commit(stack_cfg.autoware_path())
+    match = commit_matches(stack_cfg.expected_autoware_commit, autoware_commit)
+    result["stack"] = {
+        "name": stack_cfg.name,
+        "autoware_dir": str(stack_cfg.autoware_path()),
+        "autoware_commit": autoware_commit,
+        "expected_commit": stack_cfg.expected_autoware_commit,
+        "commit_match": match,
+    }
+    # In attach mode the running Autoware may not come from this workspace, so only
+    # a launch can be verified against the profile's pinned commit.
+    if not args.attach and match is False:
+        result["reason"] = (
+            f"stack config {stack_cfg.name}: {stack_cfg.autoware_path()} is at commit {autoware_commit}, "
+            f"expected {stack_cfg.expected_autoware_commit}"
+        )
+        (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        log(f"ERROR: {result['reason']}")
+        return 2
 
     def on_signal(signum, _frame):
         raise KeyboardInterrupt(f"signal {signum}")
@@ -192,7 +222,7 @@ def main(argv=None):
     logs = run_dir / "logs"
     sim = Awsim(node, logs, launch=not args.attach)
     stack = AutowareAdapter(node, logs, launch=not args.attach, rviz=args.rviz,
-                            lidar_input=lidar_input, gnss_input=gnss_input)
+                            lidar_input=lidar_input, gnss_input=gnss_input, stack_config=stack_cfg)
     monitor = None
     t0 = time.monotonic()
 

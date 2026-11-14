@@ -1,0 +1,7 @@
+# Configuration B: the second supported Autoware version, built at ~/autoware-b
+# (see driveguard-env docs for the second-workspace build). Set
+# expected_autoware_commit once the config B version is pinned.
+name: autoware-b
+description: Second supported Autoware version for configuration comparison.
+autoware_dir: ~/autoware-b
+launcher: ~/.local/bin/autoware_LTerm2

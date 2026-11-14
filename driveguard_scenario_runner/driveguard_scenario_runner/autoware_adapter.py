@@ -45,22 +45,31 @@ def _to_pose(p: Pose2D) -> Pose:
 
 
 class AutowareAdapter(StackAdapter):
-    def __init__(self, node: Node, log_dir: Path, launch: bool = True, rviz: bool = False, lidar_input=None, gnss_input=None):
+    def __init__(self, node: Node, log_dir: Path, launch: bool = True, rviz: bool = False, lidar_input=None,
+                 gnss_input=None, stack_config=None):
         self.node = node
         self._localization = None
         self._route = None
         self._mode = None
         self._mrm_events = []
 
+        autoware_dir = DEFAULT_AUTOWARE_DIR
+        launcher = Path.home() / ".local/bin/autoware_LTerm2"
         self.process = None
         if launch:
+            extra_env = {}
+            if stack_config is not None:
+                autoware_dir = stack_config.autoware_path()
+                launcher = stack_config.launcher_path()
+                extra_env.update(stack_config.environment())
+                # Tells the launcher which workspace to source (FR-03).
+                extra_env["AUTOWARE_DIR"] = str(autoware_dir)
             cmd = [
                 # Reuse the image's preflight, thread limits, and LiDAR
                 # configuration workaround before it execs ros2 launch.
-                str(Path.home() / ".local/bin/autoware_LTerm2"),
+                str(launcher),
                 f"rviz:={'true' if rviz else 'false'}",
             ]
-            extra_env = {}
             if lidar_input:
                 # for lidar faults, see faults.py. traffic light occlusion predictor reads raw lidar too
                 cmd.append(f"input_pointcloud_for_traffic_light_occlusion_predictor:=/sensing/lidar/top/{lidar_input}")
@@ -68,7 +77,7 @@ class AutowareAdapter(StackAdapter):
                 extra_env["DRIVEGUARD_LIDAR_INPUT"] = lidar_input
             if gnss_input:
                 extra_env["DRIVEGUARD_GNSS_INPUT"] = gnss_input
-            self.process = ManagedProcess(cmd, log_dir / "autoware.log", cwd=DEFAULT_AUTOWARE_DIR, extra_env=extra_env)
+            self.process = ManagedProcess(cmd, log_dir / "autoware.log", cwd=autoware_dir, extra_env=extra_env)
 
         node.create_subscription(
             LocalizationInitializationState, "/api/localization/initialization_state", self._on_localization, API_QOS

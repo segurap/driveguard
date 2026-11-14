@@ -158,7 +158,36 @@ def test_runner_main_closes_relay_on_success_and_setup_error(runner, monkeypatch
     assert exit_code == (2 if bad_wiring else 0)
     assert result["verdict"] == ("error" if bad_wiring else "pass")
     assert result["fault"]["closed"]
+    assert result["stack"]["name"] == "autoware-a"
     assert events.index("executor stopped") < events.index("closed") < events.index("stack stopped")
+
+
+def test_runner_rejects_commit_mismatch_before_launch(runner, monkeypatch, tmp_path):
+    config = tmp_path / "stack.yaml"
+    config.write_text("name: test-a\nautoware_dir: /opt/autoware\nexpected_autoware_commit: c200559\n")
+    monkeypatch.setattr(runner, "versions", lambda *args: {})
+    monkeypatch.setattr(runner, "git_commit", lambda path: "deadbee")
+    scenario = tmp_path / "s.yaml"
+    scenario.write_text("name: s\ngoal: {x: 1, y: 1}\n")
+    code = runner.main([str(scenario), "--results-dir", str(tmp_path / "results"), "--stack-config", str(config)])
+    assert code == 2
+    import json
+    result = json.loads(next((tmp_path / "results").iterdir()).joinpath("result.json").read_text())
+    assert result["verdict"] == "error"
+    assert "expected c200559" in result["reason"]
+    assert result["stack"]["name"] == "test-a"
+    assert result["stack"]["autoware_commit"] == "deadbee"
+    assert result["stack"]["expected_commit"] == "c200559"
+    assert result["stack"]["commit_match"] is False
+
+
+def test_runner_rejects_unknown_stack_config(runner, tmp_path):
+    scenario = tmp_path / "s.yaml"
+    scenario.write_text("name: s\ngoal: {x: 1, y: 1}\n")
+    code = runner.main([str(scenario), "--results-dir", str(tmp_path / "results"),
+                        "--stack-config", "no-such-config"])
+    assert code == 2
+    assert not (tmp_path / "results").exists()
 
 
 def test_runner_rejects_missed_fault(runner):
