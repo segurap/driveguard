@@ -101,6 +101,8 @@ def test_lidar_dropout_drops_scans_inside_the_window(fake_stack, tmp_path):
     first_dropped, last_dropped = fault["dropped_sim_s"]
     assert start <= first_dropped < start + 0.1
     assert end - 0.100001 <= last_dropped < end
+    assert 0 <= fault["injection_error_s"] < 0.1  # first scan at or after the planned start, scans every 0.1 s
+    assert end <= fault["restored_sim_s"] < end + 0.1  # next 10hz scan after the window
 
 
 def test_lidar_dropout_where_the_stack_stops_passes(fake_stack, tmp_path):
