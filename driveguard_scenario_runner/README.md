@@ -67,6 +67,40 @@ pins.env), a copy of the scenario, and logs/awsim.log + logs/autoware.log in lau
 verdicts: pass, fail_timeout, fail_stuck, fail_off_goal (says arrived but more than arrival_tolerance_m from the
 goal), fail_route_lost, fail_no_stop (fault runs only, see faults), aborted (Ctrl+C), error
 
+## stack configurations
+
+The runner supports two Autoware configurations (FR-03). A profile YAML in
+`driveguard_scenario_runner/configs/` names the workspace, launcher, and expected Autoware commit:
+
+- `autoware-a` (default): the pinned baseline at `~/autoware` (driveguard-env `pins.env`).
+- `autoware-b`: Autoware release 1.8.0 at `~/autoware-b`; build it with the second-workspace
+  instructions in the driveguard-env README (`pins-b.env` + `autoware-b.lock.repos`).
+
+Select one per run:
+
+    bash run.sh -- --stack-config autoware-b
+
+In launch mode the runner verifies the workspace's Git commit against the profile's
+`expected_autoware_commit` and refuses to run on a mismatch, so results are never attributed to the
+wrong configuration. The selection is recorded in `result.json` under `stack` (name, directory,
+actual commit, match flag). In attach mode the commit cannot be verified; the profile is recorded
+as-is. A custom profile can be passed as a YAML path instead of a name.
+
+## comparing configurations
+
+`compare_runs` compares one run from each configuration (FR-13, FR-14):
+
+    ros2 run driveguard_scenario_runner compare_runs results/<run_a> results/<run_b> --output-dir results/<comparison>
+
+It first checks the runs are comparable: same scenario definition, same fault settings, same mode,
+and identical AWSIM/map pins. Any mismatch is reported with the differing field and both values, and
+blocks the metric comparison (exit code 2). Runs whose verdict is `error` or `aborted` stay in the
+report but are excluded from metrics. The two runs must come from *different* stack configurations,
+otherwise it is flagged as not a configuration comparison. Output: `comparison.json`
+(machine-readable findings, metrics, deltas) and `comparison.md` (side-by-side scorecard with
+units). Every report carries the caveat that AWSIM traffic is unseeded, so single-run metric deltas
+include traffic noise; repeat runs before drawing conclusions from small differences.
+
 ## new scenarios
 
 copy scenarios/shinjuku_spawn_to_lanelet136.yaml and change `goal:`. x/y/heading from rviz "2D Goal Pose", z from a

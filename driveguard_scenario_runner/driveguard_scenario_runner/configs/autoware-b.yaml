@@ -1,7 +1,8 @@
 # Configuration B: the second supported Autoware version, built at ~/autoware-b
-# (see driveguard-env docs for the second-workspace build). Set
-# expected_autoware_commit once the config B version is pinned.
+# (see driveguard-env docs for the second-workspace build).
+# Autoware release tag 1.8.0 (2026-05-04): core 1.8.0, universe 0.51.0, launch 0.51.0.
 name: autoware-b
-description: Second supported Autoware version for configuration comparison.
+description: Autoware 1.8.0 (older release) for configuration comparison.
 autoware_dir: ~/autoware-b
 launcher: ~/.local/bin/autoware_LTerm2
+expected_autoware_commit: 5b27e88e84683deb4afaf0aa917f80082a608871
