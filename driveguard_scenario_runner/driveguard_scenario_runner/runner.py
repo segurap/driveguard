@@ -19,7 +19,7 @@ from .awsim import Awsim, SimulatorError
 from .faults import GNSS_INJECTED_TOPIC, LIDAR_INJECTED_NAME, FaultError, LidarDropout, ScheduledRelay
 from .monitor import DriveMonitor, Verdict
 from .scenario import ScenarioError, load_scenario
-from .scoring import fault_metrics
+from .scoring import fallback_timing, fault_metrics
 from .stack_config import DEFAULT_STACK_CONFIG, StackConfigError, available_configs, commit_matches, load_stack_config
 
 DEFAULT_PINS = Path.home() / "driveguard-env/pins.env"
@@ -79,7 +79,7 @@ def versions(scenario_path: Path, pins_path: Path, autoware_dir=DEFAULT_AUTOWARE
     }
 
 
-def score_fault_run(result, scenario, dropout, monitor, drive_verdict):
+def score_fault_run(result, scenario, dropout, monitor, stack, drive_verdict):
     # a fault run passes or fails on how the car reacted to the fault, not on reaching the goal
     evidence = dropout.report()
     if "first_effect" in evidence:
@@ -113,6 +113,8 @@ def score_fault_run(result, scenario, dropout, monitor, drive_verdict):
         "distance_after_fault_m": metrics["distance_after_fault_m"],
         "drive_result": drive_verdict.value,  # how the drive ended, just for info
     }
+    # what the stack said it did, next to the score but it doesnt decide the verdict
+    result["fault_score"].update(fallback_timing(stack.fallback_events(), fault_start_s))
 
     time_to_stop_s = metrics["time_to_stop_s"]
     if time_to_stop_s is None:
@@ -283,7 +285,7 @@ def main(argv=None):
         if dropout:
             if isinstance(dropout, ScheduledRelay):
                 dropout.check_wiring()
-            score_fault_run(result, scenario, dropout, monitor, verdict)
+            score_fault_run(result, scenario, dropout, monitor, stack, verdict)
     except (SimulatorError, AdapterError, FaultError) as e:
         result["verdict"] = Verdict.ERROR.value
         result["reason"] = str(e)
