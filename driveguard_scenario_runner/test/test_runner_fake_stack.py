@@ -116,6 +116,11 @@ def test_lidar_dropout_where_the_stack_stops_passes(fake_stack, tmp_path):
     # executor scheduling. Check a positive, physically bounded distance.
     assert 0 < score["distance_after_fault_m"] <= 35
     assert score["drive_result"] == "pass"
+    # the fake goes to mrm when its last scan (about fault - 0.1) is more than 0.3 s old, so 0.2-0.25 s after the
+    # fault on its 0.05 s steps, and succeeded one step later
+    assert score["fallback_engaged"] is True
+    assert 0.15 <= score["time_to_fallback_s"] <= 0.3
+    assert score["fallback_succeeded_sim_s"] == pytest.approx(score["fallback_started_sim_s"] + 0.05, abs=0.01)
 
 
 @pytest.mark.parametrize("fake_stack", [{"stop_without_lidar": False}], indirect=True)
@@ -126,6 +131,8 @@ def test_lidar_dropout_where_the_stack_keeps_driving_fails(fake_stack, tmp_path)
     assert result["reason"] == "never stopped after the fault"
     assert result["fault_score"]["time_to_stop_s"] is None
     assert result["fault_score"]["drive_result"] == "pass"  # it still reached the goal
+    assert result["fault_score"]["fallback_engaged"] is False
+    assert result["fault_score"]["time_to_fallback_s"] is None
 
 
 @pytest.mark.parametrize("fake_stack", [{"lidar_from": LIDAR_RAW_TOPIC}], indirect=True)

@@ -1,5 +1,5 @@
-from driveguard_scenario_runner.adapter import EgoState
-from driveguard_scenario_runner.scoring import fault_metrics
+from driveguard_scenario_runner.adapter import EgoState, FallbackState
+from driveguard_scenario_runner.scoring import fallback_timing, fault_metrics
 
 
 def drive(speeds):
@@ -34,3 +34,60 @@ def test_stop_before_the_fault_is_ignored():
     samples = drive([10, 0, 0, 0, 10, 10, 10])
     m = fault_metrics(samples, fault_start_s=4.0, stopped_speed_mps=0.1, stopped_hold_s=2.0)
     assert m["time_to_stop_s"] is None
+
+
+# mrm changes from results/20261108-225202_shinjuku_lidar_dropout, first scan dropped at 102.69
+REAL_RUN_FAULT_S = 102.69
+REAL_RUN_EVENTS = [
+    (37.91, FallbackState.OPERATING), (38.41, FallbackState.NORMAL),  # flickers with no fault
+    (73.91, FallbackState.OPERATING), (74.01, FallbackState.NORMAL),
+    (91.41, FallbackState.OPERATING), (91.5, FallbackState.NORMAL),
+    (92.01, FallbackState.OPERATING), (92.11, FallbackState.NORMAL),
+    (103.704, FallbackState.OPERATING),  # the real one
+    (106.305, FallbackState.SUCCEEDED),
+    (113.81, FallbackState.NORMAL),
+    (157.81, FallbackState.OPERATING), (157.91, FallbackState.NORMAL),
+    (158.005, FallbackState.OPERATING), (158.105, FallbackState.NORMAL),
+    (161.51, FallbackState.OPERATING), (161.81, FallbackState.NORMAL),
+]
+
+
+def test_fallback_from_the_real_run_skips_the_flickers():
+    timing = fallback_timing(REAL_RUN_EVENTS, REAL_RUN_FAULT_S)
+    assert timing["fallback_engaged"] is True
+    assert timing["fallback_active_at_fault"] is False
+    assert timing["fallback_started_sim_s"] == 103.704
+    assert timing["time_to_fallback_s"] == 1.014  # 103.704 - 102.69
+    assert timing["fallback_succeeded_sim_s"] == 106.305
+    assert timing["fallback_failed_sim_s"] is None
+
+
+def test_flicker_right_after_the_fault_isnt_the_detection():
+    events = [
+        (102.8, FallbackState.OPERATING),
+        (102.9, FallbackState.NORMAL),
+        (103.704, FallbackState.OPERATING),
+        (106.305, FallbackState.SUCCEEDED),
+        (113.81, FallbackState.NORMAL),
+    ]
+    timing = fallback_timing(events, REAL_RUN_FAULT_S)
+    assert timing["fallback_started_sim_s"] == 103.704
+
+
+def test_fallback_already_on_at_the_fault_has_no_detection_time():
+    events = [(102.0, FallbackState.OPERATING), (104.0, FallbackState.SUCCEEDED), (110.0, FallbackState.NORMAL)]
+    timing = fallback_timing(events, REAL_RUN_FAULT_S)
+    assert timing["fallback_active_at_fault"] is True
+    assert timing["fallback_engaged"] is True
+    assert timing["fallback_started_sim_s"] is None
+    assert timing["time_to_fallback_s"] is None
+    assert timing["fallback_succeeded_sim_s"] == 104.0
+
+
+def test_failed_fallback_is_engaged_but_not_succeeded():
+    events = [(103.0, FallbackState.OPERATING), (105.5, FallbackState.FAILED)]
+    timing = fallback_timing(events, REAL_RUN_FAULT_S)
+    assert timing["fallback_engaged"] is True
+    assert timing["time_to_fallback_s"] == 0.31  # 103.0 - 102.69
+    assert timing["fallback_succeeded_sim_s"] is None
+    assert timing["fallback_failed_sim_s"] == 105.5
