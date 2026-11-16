@@ -1,0 +1,230 @@
+{
+  "prepared_at_utc": "2026-11-16T06:40:51.394581+00:00",
+  "case": "lidar",
+  "sources": {
+    "a": {
+      "wrapper_run_id": "recorded-a-lidar-001",
+      "run_id": "20261116-045158_shinjuku_lidar_dropout",
+      "archive_name": "recording-bundle.tar.gz",
+      "archive_sha256": "2ac1c793ebf23831d83da8e6ebb8c20b74a707e3854218a08462c19d3d6fce36",
+      "archive_bytes": 110758343,
+      "runner_commit": "4665fab0bb6a3a10a65afb507aaf42f3f08f4d76",
+      "files": [
+        {
+          "member": "recorded-a-lidar-001/results/20261116-045158_shinjuku_lidar_dropout/result.json",
+          "file": "runs/a/20261116-045158_shinjuku_lidar_dropout/result.json",
+          "bytes": 3491,
+          "sha256": "aba7a725b77194e6836034f71e6233bb7547327b25aaacb034339c9ace5f8472"
+        },
+        {
+          "member": "recorded-a-lidar-001/results/20261116-045158_shinjuku_lidar_dropout/scenario.yaml",
+          "file": "runs/a/20261116-045158_shinjuku_lidar_dropout/scenario.yaml",
+          "bytes": 1006,
+          "sha256": "bcee9e7583e6921e15afcd7f245212d12a1b79f955c164a58c40dc4c3d92689a"
+        },
+        {
+          "member": "recorded-a-lidar-001/results/20261116-045158_shinjuku_lidar_dropout/logs/awsim.log",
+          "file": "runs/a/20261116-045158_shinjuku_lidar_dropout/logs/awsim.log",
+          "bytes": 1741,
+          "sha256": "0dab381f23c1188c205e6f8554a36db3052f89d9617138eccaa73c9bf91518e6"
+        },
+        {
+          "member": "recorded-a-lidar-001/results/20261116-045158_shinjuku_lidar_dropout/logs/autoware.log",
+          "file": "runs/a/20261116-045158_shinjuku_lidar_dropout/logs/autoware.log",
+          "bytes": 398569,
+          "sha256": "f7d550bf143eb6a08e82e12578ce5c3dfa537bcbd9ba7eb00506e019cba070b3"
+        },
+        {
+          "member": "recorded-a-lidar-001/status.json",
+          "file": "recording/a/status.json",
+          "bytes": 4669,
+          "sha256": "37dd1a720b6f2141faadf9536770096c3d6854f71598b3e9e9f29e4fdf1eb9a9"
+        },
+        {
+          "member": "recorded-a-lidar-001/request.json",
+          "file": "recording/a/request.json",
+          "bytes": 1082,
+          "sha256": "3546bdbd2ad07beabdb507ce605bacdfd44247a42942532e70bd125505fd2ee5"
+        },
+        {
+          "member": "recorded-a-lidar-001/requested-scenario.yaml",
+          "file": "recording/a/requested-scenario.yaml",
+          "bytes": 1006,
+          "sha256": "bcee9e7583e6921e15afcd7f245212d12a1b79f955c164a58c40dc4c3d92689a"
+        },
+        {
+          "member": "recorded-a-lidar-001/runner.log",
+          "file": "recording/a/runner.log",
+          "bytes": 866,
+          "sha256": "5592435afc3e3d9c3d019ae57840eb186bd00ecdb4ceecfc317f3cc6a9327fd5"
+        },
+        {
+          "member": "recorded-a-lidar-001/camera.log",
+          "file": "recording/a/camera.log",
+          "bytes": 275,
+          "sha256": "6fc1fe2e26f077623977075dee9b30192a88467c433aa07b13cd64c1cb2c55a4"
+        },
+        {
+          "member": "recorded-a-lidar-001/window.log",
+          "file": "recording/a/window.log",
+          "bytes": 95666,
+          "sha256": "4c730f43925aed16b98614f6da28171a1217e8c7d44ce1ae928b3ac1730fd70a"
+        },
+        {
+          "member": "recorded-a-lidar-001/rosbag.log",
+          "file": "recording/a/rosbag.log",
+          "bytes": 1856,
+          "sha256": "7ce7b29319ce35ad1a63707cd2763d9cb1362f236347b368e85946d337c1942d"
+        },
+        {
+          "member": "recorded-a-lidar-001/events.json",
+          "file": "recording/a/events.json",
+          "bytes": 317,
+          "sha256": "e26f28625bc0cf9dbf84b6e8a5a6c38f33b01f22992ec17276d8754865b447b2"
+        },
+        {
+          "member": "recorded-a-lidar-001/recorded_run.py",
+          "file": "recording/a/recorded_run.py",
+          "bytes": 20652,
+          "sha256": "b671623a7a8632e0a70d224722c672da262e924b5d357d1876ee2f249622c4a0"
+        },
+        {
+          "member": "recorded-a-lidar-001/camera-recorder.py",
+          "file": "recording/a/camera-recorder.py",
+          "bytes": 3865,
+          "sha256": "ab2eff702b2ab1ad3ec7241732c5b04007b8d31c05b862f8e514eea82ff911a5"
+        },
+        {
+          "member": "recorded-a-lidar-001/rosbag/metadata.yaml",
+          "file": "recording/a/rosbag/metadata.yaml",
+          "bytes": 4554,
+          "sha256": "d9a51f1afd8f0e6ac69a2ab2db192783e77feb3b70eb0bd0099cb539b245b99f"
+        },
+        {
+          "member": "recorded-a-lidar-001/clips/pre5-post5-crf26/manifest.json",
+          "file": "recording/a/clips/pre5-post5-crf26/manifest.json",
+          "bytes": 1378,
+          "sha256": "8ed4cdebfaadfd7819c3ccab9844e80373475ec91b1bd157c23ab267ae354ff2"
+        },
+        {
+          "member": "recorded-a-lidar-001.supervisor.log",
+          "file": "recording/a/supervisor.log",
+          "bytes": 66,
+          "sha256": "1fc0cb896d041fa4ce5b867907348ef624e09cd00dcf7cbea670ce9381e2affd"
+        }
+      ]
+    },
+    "b": {
+      "wrapper_run_id": "recorded-b-lidar-001",
+      "run_id": "20261116-050149_shinjuku_lidar_dropout",
+      "archive_name": "recording-bundle.tar.gz",
+      "archive_sha256": "80286f2964daf7d687c0d569fc67ddff698a733610720f4e40e8f568b5180fe4",
+      "archive_bytes": 143474039,
+      "runner_commit": "4665fab0bb6a3a10a65afb507aaf42f3f08f4d76",
+      "files": [
+        {
+          "member": "recorded-b-lidar-001/results/20261116-050149_shinjuku_lidar_dropout/result.json",
+          "file": "runs/b/20261116-050149_shinjuku_lidar_dropout/result.json",
+          "bytes": 4062,
+          "sha256": "05037f90a1bde6b161c519689571a7afa1c608ee9f383cdab41ef4606054ffb9"
+        },
+        {
+          "member": "recorded-b-lidar-001/results/20261116-050149_shinjuku_lidar_dropout/scenario.yaml",
+          "file": "runs/b/20261116-050149_shinjuku_lidar_dropout/scenario.yaml",
+          "bytes": 1006,
+          "sha256": "bcee9e7583e6921e15afcd7f245212d12a1b79f955c164a58c40dc4c3d92689a"
+        },
+        {
+          "member": "recorded-b-lidar-001/results/20261116-050149_shinjuku_lidar_dropout/logs/awsim.log",
+          "file": "runs/b/20261116-050149_shinjuku_lidar_dropout/logs/awsim.log",
+          "bytes": 1741,
+          "sha256": "0dab381f23c1188c205e6f8554a36db3052f89d9617138eccaa73c9bf91518e6"
+        },
+        {
+          "member": "recorded-b-lidar-001/results/20261116-050149_shinjuku_lidar_dropout/logs/autoware.log",
+          "file": "runs/b/20261116-050149_shinjuku_lidar_dropout/logs/autoware.log",
+          "bytes": 454619,
+          "sha256": "f063f3eb8da394700ce708e7355ce4dc85b9b093228543ab728c87337ddba0b0"
+        },
+        {
+          "member": "recorded-b-lidar-001/status.json",
+          "file": "recording/b/status.json",
+          "bytes": 5303,
+          "sha256": "c8146c0c7b42722df89bfe90d003fcfa3aafbe96a0f9e3024577c9c59052bdce"
+        },
+        {
+          "member": "recorded-b-lidar-001/request.json",
+          "file": "recording/b/request.json",
+          "bytes": 1082,
+          "sha256": "43bb68e33b7855bd732c1f1e6a4702efd1bfd22774220034b37d0b483fd28578"
+        },
+        {
+          "member": "recorded-b-lidar-001/requested-scenario.yaml",
+          "file": "recording/b/requested-scenario.yaml",
+          "bytes": 1006,
+          "sha256": "bcee9e7583e6921e15afcd7f245212d12a1b79f955c164a58c40dc4c3d92689a"
+        },
+        {
+          "member": "recorded-b-lidar-001/runner.log",
+          "file": "recording/b/runner.log",
+          "bytes": 866,
+          "sha256": "1746e0ec3217f927809f70bc17254a85bf3371b2ebdcd948e881de83547a7c47"
+        },
+        {
+          "member": "recorded-b-lidar-001/camera.log",
+          "file": "recording/b/camera.log",
+          "bytes": 275,
+          "sha256": "ebb94e10126c6d07949b31639b36c4d759d766f28cb5017c3f31f1be12c8c292"
+        },
+        {
+          "member": "recorded-b-lidar-001/window.log",
+          "file": "recording/b/window.log",
+          "bytes": 77328,
+          "sha256": "9bd356a8d1cfaec0fbfc9be70c19f4cc2c4ae23318007c77ae1cba2ab2bed1d1"
+        },
+        {
+          "member": "recorded-b-lidar-001/rosbag.log",
+          "file": "recording/b/rosbag.log",
+          "bytes": 1856,
+          "sha256": "3fe222f3f735c19ac5d57d5cb0fa2f24b9f538febedd3fd4f19e4348d3a9e665"
+        },
+        {
+          "member": "recorded-b-lidar-001/events.json",
+          "file": "recording/b/events.json",
+          "bytes": 316,
+          "sha256": "46001ed4b4617ee5b85431a7a04956d09c7c69d84caf00503433daa01b10881a"
+        },
+        {
+          "member": "recorded-b-lidar-001/recorded_run.py",
+          "file": "recording/b/recorded_run.py",
+          "bytes": 20652,
+          "sha256": "b671623a7a8632e0a70d224722c672da262e924b5d357d1876ee2f249622c4a0"
+        },
+        {
+          "member": "recorded-b-lidar-001/camera-recorder.py",
+          "file": "recording/b/camera-recorder.py",
+          "bytes": 3865,
+          "sha256": "ab2eff702b2ab1ad3ec7241732c5b04007b8d31c05b862f8e514eea82ff911a5"
+        },
+        {
+          "member": "recorded-b-lidar-001/rosbag/metadata.yaml",
+          "file": "recording/b/rosbag/metadata.yaml",
+          "bytes": 4555,
+          "sha256": "16d38ea5b9d8a2e42577de226a3403f5ef0ea8a4b86ba7002536b7a952934172"
+        },
+        {
+          "member": "recorded-b-lidar-001/clips/pre5-post5-crf26/manifest.json",
+          "file": "recording/b/clips/pre5-post5-crf26/manifest.json",
+          "bytes": 1378,
+          "sha256": "8af9dd0343fb9ef424dbd13c95dbb71fb7ddf05deddd25b84b5fbb203f31a94a"
+        },
+        {
+          "member": "recorded-b-lidar-001.supervisor.log",
+          "file": "recording/b/supervisor.log",
+          "bytes": 66,
+          "sha256": "5577f2ea97d062729a659045d631178d86a15a811eaeed3ad982e5c30123121f"
+        }
+      ]
+    }
+  }
+}

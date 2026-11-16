@@ -1,0 +1,16 @@
+[04:51:58] Run 20261116-045158_shinjuku_lidar_dropout  ->  /workspace/driveguard-results/recorded-a-lidar-001/results/20261116-045158_shinjuku_lidar_dropout
+1794804718.835562 [0] run_scenar: selected interface "lo" is not multicast-capable: disabling multicast
+[04:51:59] Starting AWSIM
+[04:52:08] AWSIM ready
+[04:52:08] Starting Autoware (first launch on a new GPU also builds TensorRT engines)
+[04:56:04] Autoware ready
+[04:56:04] Route set
+[04:56:04] Waiting up to 900s for traffic-light output
+[04:56:04] Traffic-light output ready
+[04:56:18] Engaged, driving
+[04:56:18] lidar_dropout in 30s for 10s
+[04:56:48] lidar_dropout started
+[04:56:58] lidar_dropout ended
+[04:59:18] Shutting down Autoware and AWSIM
+[04:59:33] Verdict: PASS
+[04:59:33] Result: /workspace/driveguard-results/recorded-a-lidar-001/results/20261116-045158_shinjuku_lidar_dropout/result.json

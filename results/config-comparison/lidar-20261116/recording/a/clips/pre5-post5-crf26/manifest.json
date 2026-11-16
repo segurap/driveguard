@@ -1,0 +1,36 @@
+{
+  "source_run": "recorded-a-lidar-001",
+  "engaged_unix_s": 1794804978.5270815,
+  "driving_ended_unix_s": 1794805158.9214141,
+  "milestone_source": "events.json",
+  "before_s": 5,
+  "after_s": 5,
+  "crf": 26,
+  "originals_preserved": true,
+  "omitted_videos": {},
+  "clips": [
+    {
+      "source": "awsim-window.mp4",
+      "source_sha256": "c2404ff5c9e5c06b9f17fe0c15108fa2c2086279121cdec78bd0bfef7a2ce346",
+      "source_start_s": 250.3637194633484,
+      "source_end_s": 440.758052110672,
+      "alignment": "FFmpeg X11 input wall clock",
+      "clip": "clips/pre5-post5-crf26/window.mp4",
+      "sha256": "cdf96a706b19d1da498e8d390b4734b64343030be65cbf328915c824cf577ce6",
+      "duration_s": 190.4,
+      "frames": 1904
+    },
+    {
+      "source": "camera/camera.mp4",
+      "source_sha256": "f4dced77bbe7e90e84d71515544451f3d2cef135e67510f99d95499ae2c9b40b",
+      "source_start_s": 136.4,
+      "source_end_s": 240.0,
+      "alignment": "per-frame wall-clock sidecar; output retains original sampled timing",
+      "clip": "clips/pre5-post5-crf26/camera.mp4",
+      "sha256": "102cf3e9351ce5e58a12f1b618f01b451d2ddd802c9b7aee662f72933dcf4b87",
+      "duration_s": 103.6,
+      "frames": 518
+    }
+  ],
+  "note": "End milestone is runner shutdown start, not an exact goal-arrival message. Margins are clipped to available footage. No ROS bag trimming is performed."
+}

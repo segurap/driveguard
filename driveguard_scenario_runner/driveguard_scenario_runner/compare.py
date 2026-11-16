@@ -44,6 +44,39 @@ UNSEEDED_TRAFFIC_CAVEAT = (
     "single-run metric differences include that noise."
 )
 
+# Descriptive metadata for the two committed profiles. Component references
+# come from driveguard-env's corresponding source lockfiles, not runtime probes.
+CONFIGURATION_DESCRIPTIONS = {
+    'c2005594240cc60d7e143f4ddbbb5d266a8ee019': {
+        'role': 'A: reference team configuration',
+        'release': 'Pinned reference snapshot: Core 1.9.0, Universe 0.52.1, Launch 0.52.0; no overall release tag asserted',
+        'core': '1.9.0 (f25f83c632c1984ec276c894c41857d4abc0dad8)',
+        'universe': '0.52.1 (02a589200c1af644ca4b4cb3ed98695b4b62118b)',
+        'launch': '0.52.0 (f942598d44b5769353167c76b784323d5c14c8c7)',
+        'pins': 'driveguard-env/pins.env',
+        'lockfile': 'driveguard-env/autoware.lock.repos',
+    },
+    '5b27e88e84683deb4afaf0aa917f80082a608871': {
+        'role': 'B: second configuration, based on an older Autoware release',
+        'release': 'Autoware 1.8.0',
+        'core': '1.8.0', 'universe': '0.51.0', 'launch': '0.51.0',
+        'pins': 'driveguard-env/pins-b.env',
+        'lockfile': 'driveguard-env/autoware-b.lock.repos',
+    },
+}
+
+
+def configuration_description(stack):
+    actual = stack.get('autoware_commit') or ''
+    expected = (stack.get('full') or {}).get('expected_commit') or actual
+    for commit, description in CONFIGURATION_DESCRIPTIONS.items():
+        if len(actual) >= 7 and commit.startswith(actual) and len(expected) >= 7 and commit.startswith(expected):
+            return {'commit': commit, **description}
+    return {'commit': actual or 'Not recorded', 'role': 'Autoware configuration recorded by this run',
+            'release': 'Unregistered snapshot; no release/component versions inferred',
+            'core': 'Not identified', 'universe': 'Not identified', 'launch': 'Not identified',
+            'pins': 'See original run metadata', 'lockfile': 'Not identified'}
+
 
 class ComparisonError(RuntimeError):
     pass
@@ -181,8 +214,25 @@ def render_markdown(comparison) -> str:
         f"| Reason | {_format(runs['a']['reason'])} | {_format(runs['b']['reason'])} |",
         "",
     ]
+    descriptions = {side: configuration_description(runs[side]['stack']) for side in ('a', 'b')}
+    lines += ['## Autoware configurations', '',
+              'A and B are two source configurations of the Autoware autonomy stack. '
+              'For the registered pair, A is the project reference and B is the older release selected as the second configuration. '
+              'The labels do not imply a performance ranking.', '',
+              '| Description | Config A | Config B |', '| --- | --- | --- |']
+    for key, label in (('role', 'Role'), ('release', 'Release description'),
+                       ('commit', 'Top-level source commit'), ('core', 'Declared Core source ref'),
+                       ('universe', 'Declared Universe source ref'), ('launch', 'Declared Launch source ref'),
+                       ('pins', 'Environment pin file'), ('lockfile', 'Component lockfile')):
+        lines.append(f'| {label} | {descriptions["a"][key]} | {descriptions["b"][key]} |')
+    lines += ['', 'Top-level identity comes from the run record. Declared component refs above '
+              'describe the associated environment lockfiles; the run did not independently '
+              'hash every installed component. Core, Universe, and Launch have their own version '
+              'numbers. A component tags were verified against official upstream refs on 2026-11-16; '
+              'the top-level A commit had no exact tag match. Applied patches and manual runtime edits must be reviewed separately '
+              'in the accompanying evidence notes.', '']
     if comparison["metrics"]:
-        lines += ["## Metrics", "", "| Metric | Unit | Config A | Config B | B - A |", "| --- | --- | --- | --- | --- |"]
+        lines += ["## Metrics", "", "Difference is B minus A. Positive does not necessarily mean worse; these are descriptive differences, not causal performance rankings.", "", "| Metric | Unit | Config A | Config B | Difference (B - A) |", "| --- | --- | --- | --- | --- |"]
         lines += [
             f"| {m['metric']} | {m['unit']} | {_format(m['a'])} | {_format(m['b'])} | {_format(m['b_minus_a'])} |"
             for m in comparison["metrics"]

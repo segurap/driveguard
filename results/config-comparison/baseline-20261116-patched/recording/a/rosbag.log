@@ -1,0 +1,19 @@
+1794808538.808931 [0]       ros2: selected interface "lo" is not multicast-capable: disabling multicast
+[INFO] [1794808538.839551368] [rosbag2_recorder]: Press SPACE for pausing/resuming
+[INFO] [1794808538.859369585] [rosbag2_storage]: Opened database '/workspace/driveguard-results/recorded-a-full-003/rosbag/rosbag_0.db3' for READ_WRITE.
+[INFO] [1794808538.891161220] [rosbag2_recorder]: Listening for topics...
+[INFO] [1794808538.891192887] [rosbag2_recorder]: Event publisher thread: Starting
+[INFO] [1794808538.891463873] [rosbag2_recorder]: Recording...
+[INFO] [1794808548.056393710] [rosbag2_recorder]: Subscribed to topic '/clock'
+[INFO] [1794808548.072842796] [rosbag2_recorder]: Subscribed to topic '/vehicle/status/velocity_status'
+[INFO] [1794808548.588520928] [rosbag2_recorder]: Subscribed to topic '/sensing/gnss/pose'
+[INFO] [1794808695.914791962] [rosbag2_recorder]: Subscribed to topic '/sensing/imu/imu_data'
+[INFO] [1794808699.320740239] [rosbag2_recorder]: Subscribed to topic '/perception/traffic_light_recognition/traffic_signals'
+[INFO] [1794808702.414865676] [rosbag2_recorder]: Subscribed to topic '/api/routing/state'
+[INFO] [1794808707.229991763] [rosbag2_recorder]: Subscribed to topic '/api/operation_mode/state'
+[INFO] [1794808708.631038565] [rosbag2_recorder]: Subscribed to topic '/api/vehicle/kinematics'
+[INFO] [1794808708.631181959] [rosbag2_recorder]: All requested topics are subscribed. Stopping discovery...
+[INFO] [1794808938.671761294] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794808938.673138715] [rosbag2_compression]: Compressing file: /workspace/driveguard-results/recorded-a-full-003/rosbag/rosbag_0.db3
+[INFO] [1794808938.718403153] [rosbag2_recorder]: Event publisher thread: Exiting
+[INFO] [1794808938.718738354] [rosbag2_recorder]: Recording stopped

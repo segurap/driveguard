@@ -1,0 +1,76 @@
+{
+  "generated_at": "2026-11-16T00:25:03-05:00",
+  "comparable": true,
+  "runs": {
+    "a": {
+      "run_id": "20261116-023108_shinjuku_spawn_to_lanelet136",
+      "dir": "runs/a/20261116-023108_shinjuku_spawn_to_lanelet136",
+      "stack": {
+        "name": "autoware-a",
+        "autoware_commit": "c200559",
+        "full": {
+          "name": "autoware-a",
+          "autoware_dir": "/home/dev/autoware",
+          "autoware_commit": "c200559",
+          "expected_commit": "c2005594240cc60d7e143f4ddbbb5d266a8ee019",
+          "commit_match": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null,
+      "valid": true
+    },
+    "b": {
+      "run_id": "20261116-042116_shinjuku_spawn_to_lanelet136",
+      "dir": "runs/b/20261116-042116_shinjuku_spawn_to_lanelet136",
+      "stack": {
+        "name": "autoware-b",
+        "autoware_commit": "5b27e88",
+        "full": {
+          "name": "autoware-b",
+          "autoware_dir": "/home/dev/autoware-b",
+          "autoware_commit": "5b27e88",
+          "expected_commit": "5b27e88e84683deb4afaf0aa917f80082a608871",
+          "commit_match": true
+        }
+      },
+      "verdict": "pass",
+      "reason": null,
+      "valid": true
+    }
+  },
+  "findings": [],
+  "metrics": [
+    {
+      "metric": "drive_sim_time_s",
+      "unit": "s",
+      "a": 163.36,
+      "b": 173.4,
+      "b_minus_a": 10.04
+    },
+    {
+      "metric": "distance_traveled_m",
+      "unit": "m",
+      "a": 415.57,
+      "b": 415.6,
+      "b_minus_a": 0.03
+    },
+    {
+      "metric": "max_speed_mps",
+      "unit": "m/s",
+      "a": 4.62,
+      "b": 4.25,
+      "b_minus_a": -0.37
+    },
+    {
+      "metric": "final_distance_to_goal_m",
+      "unit": "m",
+      "a": 0.73,
+      "b": 0.81,
+      "b_minus_a": 0.08
+    }
+  ],
+  "caveats": [
+    "AWSIM traffic is not seeded, so other vehicles differ between runs; single-run metric differences include that noise."
+  ]
+}

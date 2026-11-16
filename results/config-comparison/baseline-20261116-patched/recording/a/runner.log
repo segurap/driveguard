@@ -1,0 +1,13 @@
+[05:55:39] Run 20261116-055539_shinjuku_spawn_to_lanelet136  ->  /workspace/driveguard-results/recorded-a-full-003/results/20261116-055539_shinjuku_spawn_to_lanelet136
+1794808539.601268 [0] run_scenar: selected interface "lo" is not multicast-capable: disabling multicast
+[05:55:39] Starting AWSIM
+[05:55:49] AWSIM ready
+[05:55:49] Starting Autoware (first launch on a new GPU also builds TensorRT engines)
+[05:59:19] Autoware ready
+[05:59:19] Route set
+[05:59:19] Waiting up to 900s for traffic-light output
+[05:59:24] Traffic-light output ready
+[05:59:34] Engaged, driving
+[06:02:02] Shutting down Autoware and AWSIM
+[06:02:17] Verdict: PASS
+[06:02:17] Result: /workspace/driveguard-results/recorded-a-full-003/results/20261116-055539_shinjuku_spawn_to_lanelet136/result.json
