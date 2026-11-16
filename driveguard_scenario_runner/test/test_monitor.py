@@ -1,9 +1,9 @@
 from driveguard_scenario_runner.adapter import EgoState, RouteStatus
 from driveguard_scenario_runner.monitor import DriveMonitor, Verdict
-from driveguard_scenario_runner.scenario import Pose2D,Scenario
+from driveguard_scenario_runner.scenario import Pose2D, Scenario
 
 SCENARIO = Scenario(
-    name="s", goal=Pose2D(100,0), drive_timeout_s=50, stuck_timeout_s=10, arrival_tolerance_m=3
+    name="s", goal=Pose2D(100, 0), drive_timeout_s=50, stuck_timeout_s=10, arrival_tolerance_m=3
 )
 
 
