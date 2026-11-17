@@ -99,5 +99,5 @@ def load_scenario(path):
         if len(data["faults"]) > 1:
             raise ValueError("only one fault per scenario is supported for now")
         return Scenario(**data, source_path=str(path))
-    except (yaml.YAMLError,KeyError,ValueError,AttributeError, TypeError) as e:
+    except (yaml.YAMLError, KeyError, ValueError, AttributeError, TypeError) as e:
         raise ScenarioError(f"{path}: {type(e).__name__}: {e}") from e
