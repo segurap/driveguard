@@ -3,7 +3,7 @@ build/
 install/
 log/
 # run outputs
-results/
+#results/ - Needed for CI
 __pycache__/
 *.pyc
 .pytest_cache/

@@ -20,7 +20,7 @@ class Pose2D:
         return math.hypot(self.x - x, self.y - y)
 
 
-FAULT_TYPES = ("lidar_dropout",)
+FAULT_TYPES = ("lidar_dropout", "gnss_loss", "message_delay")
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,10 @@ class Fault:
     type: str
     start_after_s: float  # sim seconds after engage
     duration_s: float
-    max_time_to_stop_s: float  # pass if the car stops within this many sim seconds of the fault starting
+    max_time_to_stop_s: Optional[float] = None  # optional stop-based criterion
+    target: Optional[str] = None
+    delay_s: Optional[float] = None
+    max_pending: int = 1024
 
 
 @dataclass(frozen=True)
@@ -38,7 +41,7 @@ class Scenario:
     initial_pose: Optional[Pose2D] = None
     description: str = ""
     stack_ready_timeout_s: float = 300.0
-    require_traffic_lights: bool = False
+    require_traffic_lights: bool = True
     drive_timeout_s: float = 600.0
     stuck_timeout_s: float = 120.0
     stuck_speed_mps: float = 0.1  # below this counts as stopped
@@ -63,14 +66,25 @@ def _fault(d):
         raise ValueError(f"unknown fault type {fault.type}, expected one of {FAULT_TYPES}")
     start_after_s = float(fault.start_after_s)
     duration_s = float(fault.duration_s)
-    max_time_to_stop_s = float(fault.max_time_to_stop_s)
-    if start_after_s < 0:
-        raise ValueError("fault start_after_s has to be >= 0")
-    if duration_s <= 0:
-        raise ValueError("fault duration_s has to be > 0")
-    if max_time_to_stop_s <= 0:
-        raise ValueError("fault max_time_to_stop_s has to be > 0")
-    return Fault(fault.type, start_after_s, duration_s, max_time_to_stop_s)
+    limit = None if fault.max_time_to_stop_s is None else float(fault.max_time_to_stop_s)
+    delay = None if fault.delay_s is None else float(fault.delay_s)
+    if not math.isfinite(start_after_s) or start_after_s < 0:
+        raise ValueError("fault start_after_s must be finite and >= 0")
+    if not math.isfinite(duration_s) or duration_s <= 0:
+        raise ValueError("fault duration_s must be finite and > 0")
+    if limit is not None and (not math.isfinite(limit) or limit <= 0):
+        raise ValueError("fault max_time_to_stop_s must be finite and > 0")
+    if fault.type == "lidar_dropout" and limit is None:
+        raise ValueError("lidar_dropout requires max_time_to_stop_s")
+    if fault.type == "message_delay":
+        if fault.target not in ("lidar", "gnss") or delay is None or not math.isfinite(delay) or delay <= 0:
+            raise ValueError("message_delay requires target lidar or gnss and finite positive delay_s")
+    elif fault.target is not None or delay is not None:
+        raise ValueError("target and delay_s are only valid for message_delay")
+    if isinstance(fault.max_pending, bool) or not isinstance(fault.max_pending, int) or not 1 <= fault.max_pending <= 10000:
+        raise ValueError("max_pending must be an integer between 1 and 10000")
+    return Fault(fault.type, start_after_s, duration_s, limit, fault.target, delay, fault.max_pending)
+
 
 
 def load_scenario(path):

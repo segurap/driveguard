@@ -45,7 +45,7 @@ def _to_pose(p: Pose2D) -> Pose:
 
 
 class AutowareAdapter(StackAdapter):
-    def __init__(self, node: Node, log_dir: Path, launch: bool = True, rviz: bool = False, lidar_input=None):
+    def __init__(self, node: Node, log_dir: Path, launch: bool = True, rviz: bool = False, lidar_input=None, gnss_input=None):
         self.node = node
         self._localization = None
         self._route = None
@@ -60,12 +60,14 @@ class AutowareAdapter(StackAdapter):
                 str(Path.home() / ".local/bin/autoware_LTerm2"),
                 f"rviz:={'true' if rviz else 'false'}",
             ]
-            extra_env = None
+            extra_env = {}
             if lidar_input:
                 # for lidar faults, see faults.py. traffic light occlusion predictor reads raw lidar too
                 cmd.append(f"input_pointcloud_for_traffic_light_occlusion_predictor:=/sensing/lidar/top/{lidar_input}")
                 # used by driveguard-env patches/launcher/autoware_launch/0002-driveguard-lidar-input.patch
-                extra_env = {"DRIVEGUARD_LIDAR_INPUT": lidar_input}
+                extra_env["DRIVEGUARD_LIDAR_INPUT"] = lidar_input
+            if gnss_input:
+                extra_env["DRIVEGUARD_GNSS_INPUT"] = gnss_input
             self.process = ManagedProcess(cmd, log_dir / "autoware.log", cwd=DEFAULT_AUTOWARE_DIR, extra_env=extra_env)
 
         node.create_subscription(

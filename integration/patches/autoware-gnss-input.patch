@@ -1,0 +1,10 @@
+diff --git a/tier4_universe_launch/tier4_localization_launch/launch/pose_twist_estimator/pose_twist_estimator.launch.xml b/tier4_universe_launch/tier4_localization_launch/launch/pose_twist_estimator/pose_twist_estimator.launch.xml
+--- a/tier4_universe_launch/tier4_localization_launch/launch/pose_twist_estimator/pose_twist_estimator.launch.xml
++++ b/tier4_universe_launch/tier4_localization_launch/launch/pose_twist_estimator/pose_twist_estimator.launch.xml
+@@ -122,5 +122,5 @@
+     <!-- pose_initializer -->
+-    <let name="sub_gnss_pose_cov" value="/sensing/gnss/pose_with_covariance"/>
++    <let name="sub_gnss_pose_cov" value="$(env DRIVEGUARD_GNSS_INPUT /sensing/gnss/pose_with_covariance)"/>
+     <group if="$(var use_eagleye_pose)" scoped="false">
+       <let name="sub_gnss_pose_cov" value="/localization/pose_estimator/pose_with_covariance" unless="$(var multi_localizer_mode)"/>
+     </group>

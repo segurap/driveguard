@@ -60,3 +60,45 @@ def test_bad_fault_is_rejected(tmp_path, fault):
     f.write_text(f"name: s\ngoal: {{x: 1, y: 2}}\nfaults:\n  - {fault}\n")
     with pytest.raises(ScenarioError):
         load_scenario(f)
+
+
+@pytest.mark.parametrize("fault", [
+    "{type: gnss_loss, start_after_s: 2, duration_s: 3}",
+    "{type: message_delay, target: lidar, start_after_s: 2, duration_s: 3, delay_s: 0.5}",
+    "{type: message_delay, target: gnss, start_after_s: 2, duration_s: 3, delay_s: 1, max_pending: 20}",
+])
+def test_new_faults_parse(tmp_path, fault):
+    f = tmp_path / "s.yaml"
+    f.write_text(f"name: s\ngoal: {{x: 1, y: 2}}\nfaults:\n  - {fault}\n")
+    assert len(load_scenario(f).faults) == 1
+
+
+@pytest.mark.parametrize("fault", [
+    "{type: gnss_loss, start_after_s: .nan, duration_s: 3}",
+    "{type: gnss_loss, start_after_s: 0, duration_s: .inf}",
+    "{type: gnss_loss, start_after_s: 0, duration_s: 3, target: lidar}",
+    "{type: message_delay, start_after_s: 0, duration_s: 3, delay_s: 1}",
+    "{type: message_delay, target: gnss, start_after_s: 0, duration_s: 3, delay_s: 0}",
+    "{type: message_delay, target: gnss, start_after_s: 0, duration_s: 3, delay_s: 1, max_pending: 0}",
+])
+def test_new_fault_invalid_config_rejected(tmp_path, fault):
+    f = tmp_path / "s.yaml"
+    f.write_text(f"name: s\ngoal: {{x: 1, y: 2}}\nfaults:\n  - {fault}\n")
+    with pytest.raises(ScenarioError):
+        load_scenario(f)
+
+
+@pytest.mark.parametrize("name", ["shinjuku_lidar_dropout", "shinjuku_gnss_loss", "shinjuku_gnss_delay"])
+def test_shinjuku_fault_scenarios_match_baseline_readiness(name):
+    baseline = load_scenario(SCENARIOS / "shinjuku_spawn_to_lanelet136.yaml")
+    fault_scenario = load_scenario(SCENARIOS / f"{name}.yaml")
+    assert fault_scenario.require_traffic_lights is True
+    assert fault_scenario.stack_ready_timeout_s == baseline.stack_ready_timeout_s
+
+
+def test_traffic_light_readiness_defaults_to_true_and_can_be_disabled(tmp_path):
+    scenario = tmp_path / "scenario.yaml"
+    scenario.write_text("name: s\ngoal: {x: 1, y: 2}\n")
+    assert load_scenario(scenario).require_traffic_lights is True
+    scenario.write_text("name: s\ngoal: {x: 1, y: 2}\nrequire_traffic_lights: false\n")
+    assert load_scenario(scenario).require_traffic_lights is False
