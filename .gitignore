@@ -7,3 +7,9 @@ log/
 __pycache__/
 *.pyc
 .pytest_cache/
+# virtual environments (uv / venv)
+.venv/
+venv/
+env/
+*.egg-info/
+.uv/

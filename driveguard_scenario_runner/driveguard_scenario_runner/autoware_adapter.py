@@ -45,7 +45,8 @@ def _to_pose(p: Pose2D) -> Pose:
 
 
 class AutowareAdapter(StackAdapter):
-    def __init__(self, node: Node, log_dir: Path, launch: bool = True, rviz: bool = False, lidar_input=None, gnss_input=None):
+    def __init__(self, node: Node, log_dir: Path, launch: bool = True,
+                 rviz: bool = False, lidar_input=None, gnss_input=None):
         self.node = node
         self._localization = None
         self._route = None

@@ -148,7 +148,8 @@ def test_required_traffic_lights_arrive_before_engage(fake_stack, tmp_path):
 
 
 @pytest.mark.parametrize("fake_stack", [{"traffic_light_delay_s": None},
-                                        {"traffic_light_delay_s": None, "publish_traffic_before_route": True}], indirect=True)
+                                        {"traffic_light_delay_s": None, "publish_traffic_before_route": True}],
+                         indirect=True)
 def test_missing_or_retained_traffic_lights_never_engage(fake_stack, tmp_path):
     scenario_text = SCENARIO.replace("stack_ready_timeout_s: 20", "stack_ready_timeout_s: 2")
     code, result, _ = run(tmp_path, scenario_text)
