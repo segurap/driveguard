@@ -1,2 +1,2 @@
 # Preserve comparison evidence bytes so provenance hashes survive Git checkout.
-results/config-comparison/** -text
+results/driveguard_config_compare/** -text

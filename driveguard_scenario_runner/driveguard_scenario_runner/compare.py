@@ -48,7 +48,8 @@ UNSEEDED_TRAFFIC_CAVEAT = (
 # come from driveguard-env's corresponding source lockfiles, not runtime probes.
 CONFIGURATION_DESCRIPTIONS = {
     'c2005594240cc60d7e143f4ddbbb5d266a8ee019': {
-        'role': 'A: reference team configuration',
+        'label': 'Autoware snapshot c200559',
+        'role': 'Reference team configuration',
         'release': 'Pinned reference snapshot: Core 1.9.0, Universe 0.52.1, Launch 0.52.0; no overall release tag asserted',
         'core': '1.9.0 (f25f83c632c1984ec276c894c41857d4abc0dad8)',
         'universe': '0.52.1 (02a589200c1af644ca4b4cb3ed98695b4b62118b)',
@@ -57,7 +58,8 @@ CONFIGURATION_DESCRIPTIONS = {
         'lockfile': 'driveguard-env/autoware.lock.repos',
     },
     '5b27e88e84683deb4afaf0aa917f80082a608871': {
-        'role': 'B: second configuration, based on an older Autoware release',
+        'label': 'Autoware 1.8.0',
+        'role': 'Second configuration, based on an older Autoware release',
         'release': 'Autoware 1.8.0',
         'core': '1.8.0', 'universe': '0.51.0', 'launch': '0.51.0',
         'pins': 'driveguard-env/pins-b.env',
@@ -198,13 +200,15 @@ def _format(value):
 
 def render_markdown(comparison) -> str:
     runs = comparison["runs"]
+    descriptions = {side: configuration_description(runs[side]['stack']) for side in ('a', 'b')}
+    labels = {side: descriptions[side].get('label', runs[side]['stack'].get('name') or side.upper()) for side in ('a', 'b')}
     lines = [
         "# Configuration comparison",
         "",
         f"Generated: {comparison['generated_at']}",
         f"Comparable: **{'yes' if comparison['comparable'] else 'NO'}**",
         "",
-        "| | Config A | Config B |",
+        f"| | {labels['a']} | {labels['b']} |",
         "| --- | --- | --- |",
         f"| Run | `{_format(runs['a']['run_id'])}` | `{_format(runs['b']['run_id'])}` |",
         f"| Stack | {_format(runs['a']['stack']['name'])} | {_format(runs['b']['stack']['name'])} |",
@@ -214,12 +218,11 @@ def render_markdown(comparison) -> str:
         f"| Reason | {_format(runs['a']['reason'])} | {_format(runs['b']['reason'])} |",
         "",
     ]
-    descriptions = {side: configuration_description(runs[side]['stack']) for side in ('a', 'b')}
     lines += ['## Autoware configurations', '',
               'A and B are two source configurations of the Autoware autonomy stack. '
               'For the registered pair, A is the project reference and B is the older release selected as the second configuration. '
               'The labels do not imply a performance ranking.', '',
-              '| Description | Config A | Config B |', '| --- | --- | --- |']
+              f'| Description | {labels["a"]} | {labels["b"]} |', '| --- | --- | --- |']
     for key, label in (('role', 'Role'), ('release', 'Release description'),
                        ('commit', 'Top-level source commit'), ('core', 'Declared Core source ref'),
                        ('universe', 'Declared Universe source ref'), ('launch', 'Declared Launch source ref'),
@@ -232,7 +235,7 @@ def render_markdown(comparison) -> str:
               'the top-level A commit had no exact tag match. Applied patches and manual runtime edits must be reviewed separately '
               'in the accompanying evidence notes.', '']
     if comparison["metrics"]:
-        lines += ["## Metrics", "", "Difference is B minus A. Positive does not necessarily mean worse; these are descriptive differences, not causal performance rankings.", "", "| Metric | Unit | Config A | Config B | Difference (B - A) |", "| --- | --- | --- | --- | --- |"]
+        lines += ["## Metrics", "", "Difference is the second configuration minus the first (B - A). Positive does not necessarily mean worse; these are descriptive differences, not causal performance rankings.", "", f"| Metric | Unit | {labels['a']} | {labels['b']} | Difference (B - A) |", "| --- | --- | --- | --- | --- |"]
         lines += [
             f"| {m['metric']} | {m['unit']} | {_format(m['a'])} | {_format(m['b'])} | {_format(m['b_minus_a'])} |"
             for m in comparison["metrics"]

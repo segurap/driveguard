@@ -21,7 +21,7 @@ to the workspace, not inside `src/driveguard/`.
 
 For camera recording, optional AWSIM-window video/ROS bags, drive-only video exports,
 and checksummed backup, see
-[Recorded Pod runs](../docs/recorded-pod-runs.md). This uses the runner below
+[Recorded Pod runs](../docs/driveguard_config_compare/recording-guide.md). This uses the runner below
 in launch mode, with manual Pod-terminal and Windows-wrapper instructions.
 The runner owns AWSIM and Autoware startup and shutdown.
 
@@ -86,7 +86,7 @@ The runner supports two Autoware configurations (FR-03). A profile YAML in
 - `autoware-b`: Autoware release 1.8.0 at `~/autoware-b`, selected by the standalone
   B image or an optional second workspace (`pins-b.env` + `autoware-b.lock.repos`).
   The completed comparison used separate A/B images and Pods; see the
-  [GPU runbook](../docs/config-comparison-gpu-runbook.md).
+  [GPU runbook](../docs/driveguard_config_compare/gpu-runbook.md).
 
 Select one per run:
 
@@ -105,7 +105,7 @@ as-is. A custom profile can be passed as a YAML path instead of a name.
 ## comparing configurations
 
 `compare_runs` compares one run from each configuration (FR-13, FR-14).
-For downloaded recording bundles, the repository's [comparison preparation guide](../docs/prepare-comparison.md)
+For downloaded recording bundles, the repository's [comparison preparation guide](../driveguard_config_compare/README.md)
 provides a local script that verifies archives, selects evidence, and generates
 these same reports without ROS. For existing run directories:
 
