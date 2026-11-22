@@ -1,0 +1,35 @@
+{
+  "conclusion": "Already at/below the scoring stop threshold for the sampled second before fault onset.",
+  "already_below_threshold_pre_fault_1s": true,
+  "pre_fault_1s_well_sampled": true,
+  "pre_fault_1s_samples": 30,
+  "pre_fault_1s_span_s": 0.959999320000037,
+  "pre_fault_1s_min_speed_mps": 0.0,
+  "pre_fault_1s_max_speed_mps": 0.0,
+  "last_pre_fault_sample": {
+    "sim_s": 256.869817977,
+    "speed_mps": 0.0,
+    "longitudinal_mps": 0.0,
+    "frame_id": "base_link",
+    "relative_s": -0.019999985999959335
+  },
+  "first_post_fault_sample": {
+    "sim_s": 256.909817949,
+    "speed_mps": 0.0,
+    "longitudinal_mps": 0.0,
+    "frame_id": "base_link",
+    "relative_s": 0.01999998600001618
+  },
+  "stop_threshold_mps": 0.1,
+  "side": "a",
+  "run_id": "20261116-045158_shinjuku_lidar_dropout",
+  "fault_onset_sim_s": 256.889817963,
+  "scored_time_to_stop_s": 0.02,
+  "archive_sha256": "2ac1c793ebf23831d83da8e6ebb8c20b74a707e3854218a08462c19d3d6fce36",
+  "bag_member": "recorded-a-lidar-001/rosbag/rosbag_0.db3.zstd",
+  "decompressed_db_sha256": "5d60dcfd5f64ec6b7692693c866742a7a388a389e1180290791513681a7e2adc",
+  "velocity_messages_decoded": 12453,
+  "clock": "VelocityReport.header.stamp simulation time, same clock used by runner scoring",
+  "speed_definition": "abs(longitudinal_velocity), same as the runner",
+  "scope": "Message-level review; not independent ground-truth or a causal safety certification."
+}

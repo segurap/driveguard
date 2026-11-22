@@ -1,0 +1,6 @@
+# Configuration A: the pinned baseline Autoware from driveguard-env (pins.env).
+name: autoware-a
+description: Pinned baseline Autoware (driveguard-env pins.env, 2026-09-25 pin).
+autoware_dir: ~/autoware
+launcher: ~/.local/bin/autoware_LTerm2
+expected_autoware_commit: c2005594240cc60d7e143f4ddbbb5d266a8ee019

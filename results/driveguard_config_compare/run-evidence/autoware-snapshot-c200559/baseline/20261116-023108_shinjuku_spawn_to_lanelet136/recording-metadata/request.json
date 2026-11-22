@@ -1,0 +1,27 @@
+{
+  "stack_config": "autoware-a",
+  "stack_profile": "/home/dev/driveguard_ws/src/driveguard/driveguard_scenario_runner/driveguard_scenario_runner/configs/autoware-a.yaml",
+  "scenario": "/home/dev/driveguard_ws/src/driveguard/driveguard_scenario_runner/scenarios/shinjuku_spawn_to_lanelet136.yaml",
+  "driveguard_commit": "4665fab0bb6a3a10a65afb507aaf42f3f08f4d76",
+  "repo_status": "",
+  "timeout_wall_s": 5400,
+  "fps": 5,
+  "recording": "ROS camera plus explicitly requested window video/bag; not interactive simulation replay",
+  "window_video": true,
+  "window_title": "AWSIM",
+  "window_fps": 10,
+  "window_crf": 26,
+  "window_width": 1280,
+  "rosbag": true,
+  "bag_topics": [
+    "/clock",
+    "/vehicle/status/velocity_status",
+    "/sensing/imu/imu_data",
+    "/sensing/gnss/pose",
+    "/api/vehicle/kinematics",
+    "/api/routing/state",
+    "/api/operation_mode/state",
+    "/perception/traffic_light_recognition/traffic_signals"
+  ],
+  "bag_compression": "zstd"
+}

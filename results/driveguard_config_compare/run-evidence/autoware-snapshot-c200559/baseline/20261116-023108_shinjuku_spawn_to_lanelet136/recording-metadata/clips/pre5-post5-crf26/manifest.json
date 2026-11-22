@@ -1,0 +1,27 @@
+{
+  "source_run": "recorded-a-full-002",
+  "engaged_unix_s": 1794797273.0,
+  "driving_ended_unix_s": 1794797438.0,
+  "milestone_source": "UTC runner.log (one-second precision)",
+  "before_s": 5,
+  "after_s": 5,
+  "crf": 26,
+  "originals_preserved": true,
+  "omitted_videos": {
+    "camera/camera.mp4": "Legacy camera has no frame timing; supply verified camera start/end offsets"
+  },
+  "clips": [
+    {
+      "source": "awsim-window.mp4",
+      "source_sha256": "dae9d5de528301b2bed846aaf50712c95be948975ec12cc418bf8996fa267373",
+      "source_start_s": 994.9799120426178,
+      "source_end_s": 1169.9799120426178,
+      "alignment": "FFmpeg X11 input wall clock",
+      "clip": "clips/pre5-post5-crf26/window.mp4",
+      "sha256": "0331a3ee82506e405362fc546ba1c000a3bd043307d185578f90a061eb381f40",
+      "duration_s": 175.0,
+      "frames": 1750
+    }
+  ],
+  "note": "End milestone is runner shutdown start, not an exact goal-arrival message. Margins are clipped to available footage. No ROS bag trimming is performed."
+}

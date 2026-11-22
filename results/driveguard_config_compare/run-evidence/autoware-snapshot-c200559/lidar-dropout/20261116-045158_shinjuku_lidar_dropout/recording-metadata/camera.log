@@ -1,0 +1,2 @@
+1794804719.131841 [0]    python3: selected interface "lo" is not multicast-capable: disabling multicast
+[INFO] [1794804719.321768591] [driveguard_camera_recorder]: Recording /sensing/camera/traffic_light/image_raw to /workspace/driveguard-results/recorded-a-lidar-001/camera

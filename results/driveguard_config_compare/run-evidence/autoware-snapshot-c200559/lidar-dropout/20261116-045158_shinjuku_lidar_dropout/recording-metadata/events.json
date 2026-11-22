@@ -1,0 +1,12 @@
+{
+  "engaged": {
+    "unix_s": 1794804978.5270815,
+    "monotonic_s": 2362987.919587587,
+    "source": "supervisor observation; polling interval 0.2s"
+  },
+  "driving_ended": {
+    "unix_s": 1794805158.9214141,
+    "monotonic_s": 2363168.313919462,
+    "source": "supervisor observation; polling interval 0.2s"
+  }
+}

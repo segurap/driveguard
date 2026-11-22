@@ -1,0 +1,36 @@
+{
+  "source_run": "recorded-a-full-003",
+  "engaged_unix_s": 1794808774.2127373,
+  "driving_ended_unix_s": 1794808922.409258,
+  "milestone_source": "events.json",
+  "before_s": 5,
+  "after_s": 5,
+  "crf": 26,
+  "originals_preserved": true,
+  "omitted_videos": {},
+  "clips": [
+    {
+      "source": "awsim-window.mp4",
+      "source_sha256": "b4ed16b882003fa037d031988b284c8cd8c509fb0feb11cc10b75da661d8a452",
+      "source_start_s": 225.21285223960876,
+      "source_end_s": 383.4093728065491,
+      "alignment": "FFmpeg X11 input wall clock",
+      "clip": "clips/pre5-post5-crf26/window.mp4",
+      "sha256": "9ab7fbcb390c4ddd7fc326ba379b484de2af61feda6867c3c03e6ab25e5d9b6c",
+      "duration_s": 158.2,
+      "frames": 1581
+    },
+    {
+      "source": "camera/camera.mp4",
+      "source_sha256": "e62c3dfeaeb8d3023320959ddda599a31bd1958c17ae1dfcbf3811a59f2592e4",
+      "source_start_s": 120.4,
+      "source_end_s": 202.2,
+      "alignment": "per-frame wall-clock sidecar; output retains original sampled timing",
+      "clip": "clips/pre5-post5-crf26/camera.mp4",
+      "sha256": "960aca3ae6a9d8b1c97364711ed907b8112d6fea805955147936efebfaf389b5",
+      "duration_s": 81.8,
+      "frames": 409
+    }
+  ],
+  "note": "End milestone is runner shutdown start, not an exact goal-arrival message. Margins are clipped to available footage. No ROS bag trimming is performed."
+}

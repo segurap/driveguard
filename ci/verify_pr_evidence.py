@@ -258,7 +258,14 @@ def main():
     if args.run_dir:
         target_dirs.append(args.run_dir)
     elif args.results_dir.is_dir():
-        target_dirs.extend(sorted(p for p in args.results_dir.iterdir() if p.is_dir()))
+        for path in sorted(args.results_dir.iterdir()):
+            if not path.is_dir():
+                continue
+            timestamp = path.name.split("_", 1)[0]
+            if (UTC_TIMESTAMP_PATTERN.fullmatch(timestamp)
+                    or RUNNER_TIMESTAMP_PATTERN.fullmatch(timestamp)
+                    or any((path / artifact).exists() for artifact in ("result.json", "scenario.yaml", "logs"))):
+                target_dirs.append(path)
 
     if not target_dirs:
         print(f"No run directories found to verify in '{args.results_dir}'.")

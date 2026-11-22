@@ -1,0 +1,171 @@
+{
+  "state": "complete",
+  "runner_exit": 0,
+  "error": null,
+  "runner_error": null,
+  "video_error": null,
+  "runner_result": {
+    "run_id": "20261116-055539_shinjuku_spawn_to_lanelet136",
+    "scenario": "shinjuku_spawn_to_lanelet136",
+    "mode": "launch",
+    "started_at": "2026-11-16T05:55:39+00:00",
+    "versions": {
+      "driveguard": "4665fab",
+      "autoware": "c200559",
+      "pins": {
+        "AUTOWARE_COMMIT": "c2005594240cc60d7e143f4ddbbb5d266a8ee019",
+        "CENTERPOINT_REVISION": "v3.0",
+        "AWSIM_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.1/AWSIM-Demo-Lightweight.zip",
+        "AWSIM_SHA256": "ed44242d0c38edb9d0113385bf3381a2ac2316ec031de3e9853a061cbfaee328",
+        "MAP_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.0/Shinjuku-Map.zip",
+        "MAP_SHA256": "f545e05d5ff3df2c7f51c57a8252003bee5777c055482e04dface02b93b579be"
+      },
+      "autoware_patches": [
+        "core/autoware_core/0001-ekf-empty-queue-diagnostics.patch",
+        "launcher/autoware_launch/0001-adapi-diag-timeouts.patch"
+      ]
+    },
+    "verdict": "pass",
+    "reason": null,
+    "metrics": {
+      "drive_sim_time_s": 157.23,
+      "distance_traveled_m": 415.62,
+      "max_speed_mps": 4.37,
+      "final_distance_to_goal_m": 0.78
+    },
+    "diagnostics": {
+      "operation_mode": 1,
+      "autoware_control_enabled": true,
+      "localization_state": 3,
+      "mrm_events": [
+        {
+          "sim_s": 132.69,
+          "state": 4,
+          "behavior": 2
+        },
+        {
+          "sim_s": 133.89,
+          "state": 1,
+          "behavior": 1
+        },
+        {
+          "sim_s": 210.27,
+          "state": 2,
+          "behavior": 2
+        },
+        {
+          "sim_s": 210.37,
+          "state": 1,
+          "behavior": 1
+        },
+        {
+          "sim_s": 210.89,
+          "state": 2,
+          "behavior": 2
+        },
+        {
+          "sim_s": 210.99,
+          "state": 1,
+          "behavior": 1
+        },
+        {
+          "sim_s": 214.99,
+          "state": 2,
+          "behavior": 2
+        },
+        {
+          "sim_s": 215.27,
+          "state": 1,
+          "behavior": 1
+        },
+        {
+          "sim_s": 252.27,
+          "state": 2,
+          "behavior": 2
+        },
+        {
+          "sim_s": 252.39,
+          "state": 1,
+          "behavior": 1
+        },
+        {
+          "sim_s": 252.848,
+          "state": 2,
+          "behavior": 2
+        },
+        {
+          "sim_s": 252.99,
+          "state": 3,
+          "behavior": 2
+        },
+        {
+          "sim_s": 253.19,
+          "state": 1,
+          "behavior": 1
+        },
+        {
+          "sim_s": 253.79,
+          "state": 2,
+          "behavior": 2
+        },
+        {
+          "sim_s": 253.89,
+          "state": 3,
+          "behavior": 2
+        },
+        {
+          "sim_s": 254.06,
+          "state": 1,
+          "behavior": 1
+        },
+        {
+          "sim_s": 254.27,
+          "state": 2,
+          "behavior": 2
+        },
+        {
+          "sim_s": 254.39,
+          "state": 1,
+          "behavior": 1
+        }
+      ]
+    },
+    "fault": null,
+    "stack": {
+      "name": "autoware-a",
+      "autoware_dir": "/home/dev/autoware",
+      "autoware_commit": "c200559",
+      "expected_commit": "c2005594240cc60d7e143f4ddbbb5d266a8ee019",
+      "commit_match": true
+    },
+    "wall_time_s": 382.3
+  },
+  "video_streams": [
+    {
+      "nb_read_frames": "1028"
+    }
+  ],
+  "recording_errors": {},
+  "recordings": {
+    "window": [
+      {
+        "nb_read_frames": "3920"
+      }
+    ],
+    "rosbag": {
+      "message_count": 39190,
+      "topic_counts": {
+        "/api/vehicle/kinematics": 1626,
+        "/api/operation_mode/state": 16,
+        "/perception/traffic_light_recognition/traffic_signals": 423,
+        "/api/routing/state": 3,
+        "/sensing/imu/imu_data": 6476,
+        "/sensing/gnss/pose": 355,
+        "/vehicle/status/velocity_status": 10645,
+        "/clock": 19646
+      }
+    }
+  },
+  "note": "A scored scenario failure is evidence; inspect result.json verdict.",
+  "updated_at": "2026-11-16T06:02:43.893728+00:00"
+}

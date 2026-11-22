@@ -19,6 +19,12 @@ to the workspace, not inside `src/driveguard/`.
 
 ## run
 
+For camera recording, optional AWSIM-window video/ROS bags, drive-only video exports,
+and checksummed backup, see
+[Recorded Pod runs](../docs/driveguard_config_compare/recording-guide.md). This uses the runner below
+in launch mode, with manual Pod-terminal and Windows-wrapper instructions.
+The runner owns AWSIM and Autoware startup and shutdown.
+
     bash ~/driveguard_ws/src/driveguard/driveguard_scenario_runner/run.sh --rviz
 
 `run.sh` sets the TensorRT thread limits, sources ROS/Autoware/the built workspace,
@@ -66,6 +72,53 @@ pins.env), a copy of the scenario, and logs/awsim.log + logs/autoware.log in lau
 
 verdicts: pass, fail_timeout, fail_stuck, fail_off_goal (says arrived but more than arrival_tolerance_m from the
 goal), fail_route_lost, fail_no_stop (fault runs only, see faults), aborted (Ctrl+C), error
+
+## stack configurations
+
+The runner supports two Autoware configurations (FR-03). A profile YAML in
+`driveguard_scenario_runner/configs/` names the workspace, launcher, and expected Autoware commit:
+
+- `autoware-a` (default): team reference snapshot at `~/autoware`, top-level commit
+  `c2005594240cc60d7e143f4ddbbb5d266a8ee019` (driveguard-env `pins.env` and
+  `autoware.lock.repos`). Its declared components are Core **1.9.0**, Universe
+  **0.52.1**, and Launch **0.52.0**. The top-level snapshot has no exact matching
+  release tag; Core's version alone does not name the overall Autoware release.
+- `autoware-b`: Autoware release 1.8.0 at `~/autoware-b`, selected by the standalone
+  B image or an optional second workspace (`pins-b.env` + `autoware-b.lock.repos`).
+  The completed comparison used separate A/B images and Pods; see the
+  [GPU runbook](../docs/driveguard_config_compare/gpu-runbook.md).
+
+Select one per run:
+
+    bash run.sh --stack-config autoware-b
+
+From an arbitrary working directory, an absolute profile YAML path avoids a
+bare profile name colliding with an existing directory. The recording supervisor
+already passes absolute profile paths. Do not insert an extra `--` before options.
+
+In launch mode the runner verifies the workspace's Git commit against the profile's
+`expected_autoware_commit` and refuses to run on a mismatch, so results are never attributed to the
+wrong configuration. The selection is recorded in `result.json` under `stack` (name, directory,
+actual commit, match flag). In attach mode the commit cannot be verified; the profile is recorded
+as-is. A custom profile can be passed as a YAML path instead of a name.
+
+## comparing configurations
+
+`compare_runs` compares one run from each configuration (FR-13, FR-14).
+For downloaded recording bundles, the repository's [comparison preparation guide](../driveguard_config_compare/README.md)
+provides a local script that verifies archives, selects evidence, and generates
+these same reports without ROS. For existing run directories:
+
+    ros2 run driveguard_scenario_runner compare_runs results/<run_a> results/<run_b> --output-dir results/<comparison>
+
+It first checks the runs are comparable: same scenario definition, same fault settings, same mode,
+and identical AWSIM/map pins. Any mismatch is reported with the differing field and both values, and
+blocks the metric comparison (exit code 2). Runs whose verdict is `error` or `aborted` stay in the
+report but are excluded from metrics. The two runs must come from *different* stack configurations,
+otherwise it is flagged as not a configuration comparison. Output: `comparison.json`
+(machine-readable findings, metrics, deltas) and `comparison.md` (side-by-side scorecard with
+units). Every report carries the caveat that AWSIM traffic is unseeded, so single-run metric deltas
+include traffic noise; repeat runs before drawing conclusions from small differences.
 
 ## new scenarios
 
