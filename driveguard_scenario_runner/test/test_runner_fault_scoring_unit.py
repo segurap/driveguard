@@ -83,22 +83,27 @@ def test_runner_preserves_drive_failure_without_stop_criterion(runner):
 
 @pytest.mark.parametrize("bad_wiring", [False, True])
 @pytest.mark.parametrize("traffic_required", [True, False])
-def test_runner_main_closes_relay_on_success_and_setup_error(runner, monkeypatch, tmp_path, bad_wiring, traffic_required):
+def test_runner_main_closes_relay_on_success_and_setup_error(
+        runner, monkeypatch, tmp_path, bad_wiring, traffic_required):
     events = []
 
     class Relay:
         last = None
+
         def __init__(self, node, fault):
             self.fault, self.error = fault, None
             Relay.last = self
             events.append("relay created")
+
         def check_wiring(self):
             events.append("wiring checked")
             if bad_wiring:
                 raise runner.FaultError("bypass")
+
         def arm(self, sim_s): events.append("armed")
         def progress(self): return 1, True
         def close(self): events.append("closed")
+
         def report(self):
             result = evidence_for("gnss_loss")
             result["closed"] = "closed" in events
@@ -117,9 +122,11 @@ def test_runner_main_closes_relay_on_success_and_setup_error(runner, monkeypatch
         def wait_until_ready(self, *args): pass
         def set_goal(self, goal): pass
         def wait_for_traffic_lights(self, timeout_s): events.append("traffic lights ready")
+
         def engage(self, timeout_s):
             assert ("traffic lights ready" in events) == traffic_required
             events.append("engaged")
+
         def route_status(self): return runner.RouteStatus.ARRIVED
         def diagnostics(self): return {}
         def stop(self): events.append("stack stopped")
@@ -128,6 +135,7 @@ def test_runner_main_closes_relay_on_success_and_setup_error(runner, monkeypatch
         def __init__(self, scenario, start_wall_s):
             self.start_wall_s = start_wall_s
             self.samples = []
+
         def update(self, wall, route, ego): return runner.Verdict.PASS
         def metrics(self): return {}
 

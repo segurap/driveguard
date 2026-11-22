@@ -17,7 +17,9 @@ from autoware_perception_msgs.msg import TrafficLightGroupArray
 
 from driveguard_scenario_runner.autoware_adapter import API_QOS
 from driveguard_scenario_runner.awsim import GNSS_POSE_TOPIC, READY_TOPIC, VELOCITY_TOPIC
-from driveguard_scenario_runner.faults import CLOCK_QOS, LIDAR_INJECTED_TOPIC, LIDAR_RAW_TOPIC, GNSS_RAW_TOPIC, GNSS_INJECTED_TOPIC
+from driveguard_scenario_runner.faults import (
+    CLOCK_QOS, LIDAR_INJECTED_TOPIC, LIDAR_RAW_TOPIC, GNSS_RAW_TOPIC, GNSS_INJECTED_TOPIC,
+)
 
 # speed changes at this rate rather than jumping, so the runner's 10 Hz speed samples integrate to the distance driven
 ACCEL_MPS2 = 100.0
