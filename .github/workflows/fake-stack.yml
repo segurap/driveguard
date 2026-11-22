@@ -59,4 +59,8 @@ jobs:
           fetch-depth: 0
 
       - name: Build and verify the packaging handoff
-        run: python3 scripts/packaging/reproduce_packaging.py
+        run: |
+          # The checkout is mounted from the host into the job container.
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory \
+            GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
+            python3 scripts/packaging/reproduce_packaging.py
