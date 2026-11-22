@@ -1,0 +1,23 @@
+[project]
+name = "driveguard"
+version = "0.1.0"
+description = "Autonomous driving test bench and scenario runner for AWSIM and Autoware"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "flake8>=6.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["driveguard_scenario_runner/test"]
+pythonpath = ["driveguard_scenario_runner", "driveguard_scenario_runner/test"]
+
+[tool.flake8]
+max-line-length = 120
+extend-ignore = ["E203", "W503"]

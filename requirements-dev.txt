@@ -1,0 +1,4 @@
+# Minimal dependencies for local non-GPU development, linting, and testing
+pyyaml>=6.0
+pytest>=7.0
+flake8>=6.0
