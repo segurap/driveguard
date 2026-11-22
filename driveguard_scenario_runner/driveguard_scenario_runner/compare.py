@@ -57,7 +57,8 @@ CONFIGURATION_DESCRIPTIONS = {
     'c2005594240cc60d7e143f4ddbbb5d266a8ee019': {
         'label': 'Autoware snapshot c200559',
         'role': 'Reference team configuration',
-        'release': 'Pinned reference snapshot: Core 1.9.0, Universe 0.52.1, Launch 0.52.0; no overall release tag asserted',
+        'release': ('Pinned reference snapshot: Core 1.9.0, Universe 0.52.1, Launch 0.52.0; '
+                    'no overall release tag asserted'),
         'core': '1.9.0 (f25f83c632c1984ec276c894c41857d4abc0dad8)',
         'universe': '0.52.1 (02a589200c1af644ca4b4cb3ed98695b4b62118b)',
         'launch': '0.52.0 (f942598d44b5769353167c76b784323d5c14c8c7)',
@@ -266,7 +267,10 @@ def _format(value):
 def render_markdown(comparison) -> str:
     runs = comparison["runs"]
     descriptions = {side: configuration_description(runs[side]['stack']) for side in ('a', 'b')}
-    labels = {side: descriptions[side].get('label', runs[side]['stack'].get('name') or side.upper()) for side in ('a', 'b')}
+    labels = {
+        side: descriptions[side].get('label', runs[side]['stack'].get('name') or side.upper())
+        for side in ('a', 'b')
+    }
     lines = [
         "# Configuration comparison",
         "",
@@ -285,7 +289,8 @@ def render_markdown(comparison) -> str:
     ]
     lines += ['## Autoware configurations', '',
               'A and B are two source configurations of the Autoware autonomy stack. '
-              'For the registered pair, A is the project reference and B is the older release selected as the second configuration. '
+              'For the registered pair, A is the project reference and B is the older release '
+              'selected as the second configuration. '
               'The labels do not imply a performance ranking.', '',
               f'| Description | {labels["a"]} | {labels["b"]} |', '| --- | --- | --- |']
     for key, label in (('role', 'Role'), ('release', 'Release description'),
@@ -297,10 +302,18 @@ def render_markdown(comparison) -> str:
               'describe the associated environment lockfiles; the run did not independently '
               'hash every installed component. Core, Universe, and Launch have their own version '
               'numbers. A component tags were verified against official upstream refs on 2026-11-16; '
-              'the top-level A commit had no exact tag match. Applied patches and manual runtime edits must be reviewed separately '
-              'in the accompanying evidence notes.', '']
+              'the top-level A commit had no exact tag match. Applied patches and manual runtime edits '
+              'must be reviewed separately in the accompanying evidence notes.', '']
     if comparison["metrics"]:
-        lines += ["## Metrics", "", "Difference is the second configuration minus the first (B - A). Positive does not necessarily mean worse; these are descriptive differences, not causal performance rankings.", "", f"| Metric | Unit | {labels['a']} | {labels['b']} | Difference (B - A) |", "| --- | --- | --- | --- | --- |"]
+        lines += [
+            "## Metrics",
+            "",
+            "Difference is the second configuration minus the first (B - A). Positive does not necessarily "
+            "mean worse; these are descriptive differences, not causal performance rankings.",
+            "",
+            f"| Metric | Unit | {labels['a']} | {labels['b']} | Difference (B - A) |",
+            "| --- | --- | --- | --- | --- |",
+        ]
         lines += [
             f"| {m['metric']} | {m['unit']} | {_format(m['a'])} | {_format(m['b'])} | {_format(m['b_minus_a'])} |"
             for m in comparison["metrics"]

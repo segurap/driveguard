@@ -5,7 +5,9 @@ import sys
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "integration" / "apply_gnss_patch.py"
-RELATIVE = Path("tier4_universe_launch/tier4_localization_launch/launch/pose_twist_estimator/pose_twist_estimator.launch.xml")
+RELATIVE = Path(
+    "tier4_universe_launch/tier4_localization_launch/launch/pose_twist_estimator/pose_twist_estimator.launch.xml"
+)
 ORIGINAL = '<let name="sub_gnss_pose_cov" value="/sensing/gnss/pose_with_covariance"/>'
 
 

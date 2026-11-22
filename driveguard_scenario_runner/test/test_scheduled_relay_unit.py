@@ -40,11 +40,14 @@ class Node:
         self.readers = {}
         self.writers = {}
         self.destroyed = []
+
     def get_name(self): return "runner"
     def get_namespace(self): return "/"
+
     def create_publisher(self, message_type, topic, qos):
         self.publisher_qos = qos
         return types.SimpleNamespace(publish=self.messages.append)
+
     def create_subscription(self, *args, **kwargs): return object()
     def destroy_subscription(self, sub): self.destroyed.append(sub)
     def destroy_publisher(self, pub): self.destroyed.append(pub)
@@ -124,6 +127,7 @@ def test_incompatible_qos_fails_closed(faults, monkeypatch):
 def test_wiring_checks_discovered_relay_qos_and_reports_output_error(faults, monkeypatch):
     node, relay = make_relay(faults, Fault("gnss_loss", 0, 2))
     calls = []
+
     def check(offered, requested):
         calls.append((offered, requested))
         return ("error", "reliability mismatch") if len(calls) == 2 else ("ok", "")

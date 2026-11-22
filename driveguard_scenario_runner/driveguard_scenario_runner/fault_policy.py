@@ -84,7 +84,8 @@ class FaultPolicy:
         """
         ready = self.tick(sim_s, wall_s)
         active = self.start_s is not None and self.start_s <= sim_s < self.end_s
-        if (active and self.kind == "message_delay" or not active and self.pending) and len(self.pending) >= self.max_pending:
+        if ((active and self.kind == "message_delay" or not active and self.pending)
+                and len(self.pending) >= self.max_pending):
             self.overflow += 1
             raise FaultPolicyError("delay queue overflow")
         if active:

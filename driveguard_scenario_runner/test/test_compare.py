@@ -65,8 +65,14 @@ def test_equivalent_runs_compare_cleanly(tmp_path):
 
 def test_fault_metrics_are_compared(tmp_path):
     fault = {"type": "lidar_dropout", "start_after_s": 30, "duration_s": 10, "max_time_to_stop_s": 10}
-    a = make_run(tmp_path, "a", STACK_A, fault=fault, fault_score={"time_to_stop_s": 3.7, "distance_after_fault_m": 11.0})
-    b = make_run(tmp_path, "b", STACK_B, fault=fault, fault_score={"time_to_stop_s": 5.2, "distance_after_fault_m": 16.5})
+    a = make_run(
+        tmp_path, "a", STACK_A, fault=fault,
+        fault_score={"time_to_stop_s": 3.7, "distance_after_fault_m": 11.0},
+    )
+    b = make_run(
+        tmp_path, "b", STACK_B, fault=fault,
+        fault_score={"time_to_stop_s": 5.2, "distance_after_fault_m": 16.5},
+    )
     code, comparison, _ = run_main(tmp_path, a, b)
     assert code == 0
     stop = next(m for m in comparison["metrics"] if m["metric"] == "time_to_stop_s")

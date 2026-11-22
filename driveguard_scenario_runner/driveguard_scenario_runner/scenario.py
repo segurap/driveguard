@@ -81,10 +81,10 @@ def _fault(d):
             raise ValueError("message_delay requires target lidar or gnss and finite positive delay_s")
     elif fault.target is not None or delay is not None:
         raise ValueError("target and delay_s are only valid for message_delay")
-    if isinstance(fault.max_pending, bool) or not isinstance(fault.max_pending, int) or not 1 <= fault.max_pending <= 10000:
+    if isinstance(fault.max_pending, bool) or not isinstance(
+            fault.max_pending, int) or not 1 <= fault.max_pending <= 10000:
         raise ValueError("max_pending must be an integer between 1 and 10000")
     return Fault(fault.type, start_after_s, duration_s, limit, fault.target, delay, fault.max_pending)
-
 
 
 def load_scenario(path):

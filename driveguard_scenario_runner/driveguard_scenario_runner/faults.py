@@ -127,7 +127,9 @@ class ScheduledRelay:
             (GNSS_RAW_TOPIC, GNSS_INJECTED_TOPIC, PoseWithCovarianceStamped)
             if self.target == "gnss" else (LIDAR_RAW_TOPIC, LIDAR_INJECTED_TOPIC, PointCloud2)
         )
-        self.expected_type = "geometry_msgs/msg/PoseWithCovarianceStamped" if self.target == "gnss" else "sensor_msgs/msg/PointCloud2"
+        self.expected_type = (
+            "geometry_msgs/msg/PoseWithCovarianceStamped" if self.target == "gnss" else "sensor_msgs/msg/PointCloud2"
+        )
         self.policy = FaultPolicy(fault.type, fault.start_after_s, fault.duration_s,
                                   fault.delay_s or 0.0, fault.max_pending)
         self.lock = threading.RLock()
