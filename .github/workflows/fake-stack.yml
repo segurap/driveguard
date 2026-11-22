@@ -11,31 +11,30 @@ jobs:
   fake-stack-tests:
     name: Fake Autoware Scenarios (Container)
     runs-on: ubuntu-22.04
-    env:
-      DRIVEGUARD_IMAGE: public.ecr.aws/n7n3k6p6/driveguard-env:vnc-latest
+    container:
+      image: ros:humble-ros-core
     steps:
-      # Job-level containers are pulled before steps run.
-      - name: Free disk space on the runner
+      - name: Install fake-stack dependencies
         run: |
-          df -h /var/lib/docker
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          docker system prune --all --force
-          df -h /var/lib/docker
-
-      - name: Pull DriveGuard image
-        run: docker pull "$DRIVEGUARD_IMAGE"
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git \
+            python3-colcon-common-extensions \
+            python3-pytest \
+            python3-yaml \
+            ros-humble-sensor-msgs \
+            ros-humble-autoware-adapi-v1-msgs=1.9.2-2jammy.20261105.205207 \
+            ros-humble-autoware-perception-msgs=1.13.0-1jammy.20261105.203023 \
+            ros-humble-autoware-vehicle-msgs=1.13.0-1jammy.20261105.204312
 
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          persist-credentials: false
 
-      - name: Build and run Fake Autoware integration tests
+      - name: Build Package with colcon
+        shell: bash
         run: |
-          docker run --rm --entrypoint /bin/bash \
-            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace" \
-            --workdir /workspace "$DRIVEGUARD_IMAGE" -ec '
-              git config --global --add safe.directory /workspace
-              ./ci/build.sh
-              ./ci/test.sh --fake-stack-only
-            '
+          source /opt/ros/humble/setup.bash
+          ./ci/build.sh
+
+      - name: Run Fake Autoware Integration Tests
+        run: ./ci/test.sh --fake-stack-only
