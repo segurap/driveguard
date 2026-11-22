@@ -13,10 +13,10 @@ The inputs are in [packaging-config.json](packaging-config.json). The configured
 
 ## Run without a Git checkout
 
-From the repository root, export the exact candidate:
+From the repository root, export the exact candidate. The Git options match the wrapper and ensure the same file bytes on Windows and Linux:
 
 ```bash
-git archive --format=tar -o candidate.tar d6e936e978ba8ddbcc096d6ec7b70a262765b011
+git -c core.autocrlf=false -c core.eol=lf archive --format=tar -o candidate.tar d6e936e978ba8ddbcc096d6ec7b70a262765b011
 ```
 
 Copy `candidate.tar`, `reproduce_packaging.py`, `build-candidate.sh`, and `packaging-config.json` into one directory on the target host. Run this inside that directory:

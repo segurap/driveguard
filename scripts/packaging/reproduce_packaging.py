@@ -150,7 +150,8 @@ def main():
     if archive is None:
         archive = workspace / "candidate.tar"
         subprocess.run(
-            ["git", "-C", repo, "archive", "--format=tar", "-o", archive, candidate],
+            ["git", "-C", repo, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+             "archive", "--format=tar", "-o", archive, candidate],
             check=True,
         )
     try:
