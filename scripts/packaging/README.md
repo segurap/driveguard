@@ -1,0 +1,22 @@
+# Task 4.6 packaging handoff
+
+From a checkout containing this directory and candidate commit `d6e936e978ba8ddbcc096d6ec7b70a262765b011`, run the wrapper in Linux or Ubuntu WSL with Python 3, Git, ROS 2 Humble, and `colcon`:
+
+```bash
+# Export the pinned source, build it, and verify the saved baseline comparison.
+python3 scripts/packaging/reproduce_packaging.py
+```
+
+The wrapper exports the commit into a fresh temporary workspace. It verifies the installed CLI, four scenarios and their criteria files, and both Autoware profiles. The installed comparator writes `scorecard/comparison.md` and `scorecard/comparison.json`. It checks the run IDs, verdicts, comparability, and metric rows against the [recorded baseline scorecard](../../results/driveguard_config_compare/baseline/comparison.md). The wrapper prints the workspace path, which also contains the build log and installed-file inventory.
+
+The inputs are in [packaging-config.json](packaging-config.json). A positional argument accepts a previously exported archive with the configured SHA-256, which allows use without Git history on the target. Use `--config` to select a different package or comparable pair.
+
+## Optional live GPU smoke run
+
+Run on a prepared NVIDIA GPU host using the [pinned Autoware B image](../../docs/driveguard_config_compare/gpu-runbook.md). Use a writable temporary directory, ensure the display works, and make sure existing AWSIM and Autoware processes have been shut down. Run the same wrapper with `--smoke`. If the pod has no checkout, copy this directory and the verified candidate archive to it and run `python3 reproduce_packaging.py --smoke ./candidate.tar`.
+
+The smoke mode verifies the Autoware B commit, builds with its overlay, then launches the installed baseline. It saves the new result, scenario, and logs and checks that the verdict is `pass`, mode is `launch`, and the stack commit matches.
+
+## Verification record
+
+The candidate passed the clean ROS 2 build and installed A/B scorecard export. A separate live run using the installed runner passed on Autoware B (run `20261122-155530_shinjuku_spawn_to_lanelet136`, pinned stack commit `5b27e88e84683deb4afaf0aa917f80082a608871`). The smoke evidence archive is retained offline with SHA-256 `a354a37957ad7e4f253ee6df3d1015a07342466f9f82dc78055ca7b660d6e11a`. The Python `--smoke` path still needs a live GPU run.
