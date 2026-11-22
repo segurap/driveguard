@@ -13,13 +13,18 @@ are excluded from the metric comparison.
 """
 import argparse
 import json
+import math
 import os
+import re
 import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
 
 import yaml
+
+from .monitor import Verdict
+from .stack_config import commit_matches
 
 BLOCKING = "blocking"
 WARNING = "warning"
@@ -28,6 +33,8 @@ INFO = "info"
 # Simulator/map identity must match for runs to be comparable (FR-13).
 SIM_PIN_KEYS = ("AWSIM_URL", "AWSIM_SHA256", "MAP_URL", "MAP_SHA256")
 INVALID_VERDICTS = ("error", "aborted")
+SUPPORTED_VERDICTS = {verdict.value for verdict in Verdict}
+SCORED_VERDICTS = SUPPORTED_VERDICTS - set(INVALID_VERDICTS)
 
 METRIC_ROWS = (
     # (result section, key, unit)
@@ -71,6 +78,8 @@ CONFIGURATION_DESCRIPTIONS = {
 def configuration_description(stack):
     actual = stack.get('autoware_commit') or ''
     expected = (stack.get('full') or {}).get('expected_commit') or actual
+    actual = actual if isinstance(actual, str) else ''
+    expected = expected if isinstance(expected, str) else ''
     for commit, description in CONFIGURATION_DESCRIPTIONS.items():
         if len(actual) >= 7 and commit.startswith(actual) and len(expected) >= 7 and commit.startswith(expected):
             return {'commit': commit, **description}
@@ -106,9 +115,65 @@ def stack_identity(result) -> dict:
     }
 
 
+def metadata_findings(run, side):
+    """Reject absent evidence independently, even when both inputs omit it."""
+    result, scenario = run['result'], run['scenario']
+    if not isinstance(result, dict) or not isinstance(scenario, dict):
+        raise ComparisonError(f'run {side}: result and scenario must be mappings')
+    for key in ('versions', 'stack', 'fault', 'metrics', 'fault_score'):
+        if result.get(key) is not None and not isinstance(result[key], dict):
+            raise ComparisonError(f'run {side}: {key} must be a mapping')
+    versions = result.get('versions') or {}
+    pins = versions.get('pins') or {}
+    if not isinstance(pins, dict):
+        raise ComparisonError(f'run {side}: versions.pins must be a mapping')
+    required = {'run_id': result.get('run_id'), 'scenario.name': scenario.get('name'),
+                **{f'pins.{key}': pins.get(key) for key in SIM_PIN_KEYS}}
+    findings = []
+    for field, value in required.items():
+        if not isinstance(value, str) or not value.strip():
+            findings.append(_finding(BLOCKING, f'{field}.{side}', value, None,
+                                     f'run {side} is missing required metadata: {field}'))
+    if result.get('mode') not in ('launch', 'attach'):
+        findings.append(_finding(BLOCKING, f'mode.{side}', result.get('mode'), None,
+                                 f'run {side} needs a supported launch/attach mode'))
+    commit = stack_identity(result)['autoware_commit']
+    if not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{7,40}', commit):
+        findings.append(_finding(BLOCKING, f'stack.{side}', commit, None,
+                                 f'run {side} has unknown Autoware source identity'))
+    stack = result.get('stack') or {}
+    if (result.get('mode') == 'launch' and stack.get('expected_commit')
+            and (stack.get('commit_match') is not True
+                 or commit_matches(stack['expected_commit'], commit) is not True)):
+        findings.append(_finding(BLOCKING, f'stack.commit_match.{side}', stack.get('commit_match'), None,
+                                 f'run {side} did not verify its required source commit'))
+    verdict = result.get('verdict')
+    if not isinstance(verdict, str) or verdict not in SUPPORTED_VERDICTS:
+        findings.append(_finding(BLOCKING, f'verdict.{side}', verdict, None,
+                                 f'run {side} has a missing or unsupported verdict'))
+    fault = result.get('fault') or {}
+    if scenario.get('faults') or fault:
+        kind = fault.get('type')
+        if kind not in ('lidar_dropout', 'gnss_loss', 'message_delay'):
+            findings.append(_finding(BLOCKING, f'fault.type.{side}', kind, None,
+                                     f'run {side} has missing or unknown fault metadata'))
+        for key in ('start_after_s', 'duration_s') + (('delay_s',) if kind == 'message_delay' else ()):
+            value = fault.get(key)
+            valid_time = (isinstance(value, (int, float)) and not isinstance(value, bool)
+                          and math.isfinite(value) and value >= 0
+                          and (key == 'start_after_s' or value > 0))
+            if not valid_time:
+                findings.append(_finding(BLOCKING, f'fault.{key}.{side}', value, None,
+                                         f'run {side} needs a finite, valid fault {key}'))
+        if kind == 'message_delay' and fault.get('target') not in ('lidar', 'gnss'):
+            findings.append(_finding(BLOCKING, f'fault.target.{side}', fault.get('target'), None,
+                                     f'run {side} needs a supported delay target'))
+    return findings
+
+
 def check_equivalence(a, b) -> list:
     """Equivalence findings between two loaded runs; blocking ones prevent comparison."""
-    findings = []
+    findings = metadata_findings(a, 'a') + metadata_findings(b, 'b')
     ra, rb = a["result"], b["result"]
 
     if a["scenario"] != b["scenario"]:
@@ -137,11 +202,9 @@ def check_equivalence(a, b) -> list:
                                      "fault configuration differs"))
 
     sa, sb = stack_identity(ra), stack_identity(rb)
-    if sa["autoware_commit"] is None and sb["autoware_commit"] is None and (
-            sa["name"] is None or sb["name"] is None):
-        findings.append(_finding(BLOCKING, "stack", sa, sb,
-                                 "cannot identify the stack configuration of each run"))
-    elif sa == sb:
+    ca, cb = sa['autoware_commit'], sb['autoware_commit']
+    if (isinstance(ca, str) and isinstance(cb, str) and len(ca) >= 7 and len(cb) >= 7
+            and (ca.startswith(cb) or cb.startswith(ca))):
         findings.append(_finding(BLOCKING, "stack", sa, sb,
                                  "both runs used the same stack configuration; not a configuration comparison"))
 
@@ -173,7 +236,9 @@ def build_comparison(a, b) -> dict:
     ra, rb = a["result"], b["result"]
     findings = check_equivalence(a, b)
     comparable = not any(f["severity"] == BLOCKING for f in findings)
-    both_valid = all(r.get("verdict") not in INVALID_VERDICTS for r in (ra, rb))
+    valid = {side: not metadata_findings(run, side) and run['result'].get('verdict') in SCORED_VERDICTS
+             for side, run in (('a', a), ('b', b))}
+    both_valid = all(valid.values())
     return {
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "comparable": comparable,
@@ -184,7 +249,7 @@ def build_comparison(a, b) -> dict:
                 "stack": stack_identity(r) | {"full": r.get("stack")},
                 "verdict": r.get("verdict"),
                 "reason": r.get("reason"),
-                "valid": r.get("verdict") not in INVALID_VERDICTS,
+                "valid": valid[key],
             }
             for key, run, r in (("a", a, ra), ("b", b, rb))
         },

@@ -147,3 +147,68 @@ def test_legacy_run_without_stack_block_uses_versions_autoware(tmp_path):
     code, comparison, _ = run_main(tmp_path, a, b)
     assert code == 0
     assert comparison["runs"]["b"]["stack"]["autoware_commit"] == "deadbee"
+
+
+@pytest.mark.parametrize('missing', [None, {}, {key: '' for key in PINS}])
+def test_both_runs_missing_simulator_identity_are_blocked(tmp_path, missing):
+    a = make_run(tmp_path, 'a', STACK_A, pins=missing)
+    b = make_run(tmp_path, 'b', STACK_B, pins=missing)
+    code, report, _ = run_main(tmp_path, a, b)
+    assert code == 2
+    assert not report['comparable']
+    assert not report['runs']['a']['valid'] and not report['runs']['b']['valid']
+    assert report['metrics'] == []
+
+
+def test_one_unknown_stack_is_blocked_even_when_the_other_is_known(tmp_path):
+    a = make_run(tmp_path, 'a', STACK_A)
+    b = make_run(tmp_path, 'b', STACK_B)
+    result = json.loads((b/'result.json').read_text())
+    result['stack'] = {'name': 'some-label'}
+    result['versions'].pop('autoware')
+    (b/'result.json').write_text(json.dumps(result))
+    code, report, _ = run_main(tmp_path, a, b)
+    assert code == 2 and not report['comparable']
+    assert not report['runs']['b']['valid']
+    assert report['metrics'] == []
+
+
+@pytest.mark.parametrize('verdict', [None, '', 'unknown', 'PASSED', 'fail_typo'])
+def test_missing_or_unsupported_verdict_is_invalid_and_blocked(tmp_path, verdict):
+    a = make_run(tmp_path, 'a', STACK_A)
+    b = make_run(tmp_path, 'b', STACK_B, verdict=verdict)
+    result = json.loads((b/'result.json').read_text())
+    if verdict is None:
+        result.pop('verdict')
+    (b/'result.json').write_text(json.dumps(result))
+    code, report, _ = run_main(tmp_path, a, b)
+    assert code == 2 and not report['comparable']
+    assert not report['runs']['b']['valid'] and report['metrics'] == []
+
+
+@pytest.mark.parametrize('verdict', sorted(compare.SCORED_VERDICTS))
+def test_supported_scored_outcomes_can_be_compared(tmp_path, verdict):
+    a = make_run(tmp_path, 'a', STACK_A)
+    b = make_run(tmp_path, 'b', STACK_B, verdict=verdict)
+    code, report, _ = run_main(tmp_path, a, b)
+    assert code == 0 and report['runs']['b']['valid']
+    assert report['metrics']
+
+
+def test_relabeling_the_same_source_does_not_make_a_different_stack(tmp_path):
+    a = make_run(tmp_path, 'a', STACK_A)
+    b = make_run(tmp_path, 'b', dict(STACK_A, name='another-label', autoware_commit='c2005594240cc60d'))
+    code, report, _ = run_main(tmp_path, a, b)
+    assert code == 2 and not report['comparable'] and not report['metrics']
+
+
+@pytest.mark.parametrize('mode', [None, '', 'unknown'])
+def test_matching_unknown_execution_modes_are_blocked(tmp_path, mode):
+    a = make_run(tmp_path, 'a', STACK_A)
+    b = make_run(tmp_path, 'b', STACK_B)
+    for directory in (a, b):
+        result = json.loads((directory/'result.json').read_text())
+        result['mode'] = mode
+        (directory/'result.json').write_text(json.dumps(result))
+    code, report, _ = run_main(tmp_path, a, b)
+    assert code == 2 and not report['comparable'] and not report['metrics']

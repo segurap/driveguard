@@ -162,11 +162,12 @@ def test_runner_main_closes_relay_on_success_and_setup_error(runner, monkeypatch
     assert events.index("executor stopped") < events.index("closed") < events.index("stack stopped")
 
 
-def test_runner_rejects_commit_mismatch_before_launch(runner, monkeypatch, tmp_path):
+@pytest.mark.parametrize('actual,match', [('deadbee', False), (None, None)])
+def test_runner_rejects_commit_mismatch_before_launch(runner, monkeypatch, tmp_path, actual, match):
     config = tmp_path / "stack.yaml"
     config.write_text("name: test-a\nautoware_dir: /opt/autoware\nexpected_autoware_commit: c200559\n")
     monkeypatch.setattr(runner, "versions", lambda *args: {})
-    monkeypatch.setattr(runner, "git_commit", lambda path: "deadbee")
+    monkeypatch.setattr(runner, "git_commit", lambda path: actual)
     scenario = tmp_path / "s.yaml"
     scenario.write_text("name: s\ngoal: {x: 1, y: 1}\n")
     code = runner.main([str(scenario), "--results-dir", str(tmp_path / "results"), "--stack-config", str(config)])
@@ -176,9 +177,9 @@ def test_runner_rejects_commit_mismatch_before_launch(runner, monkeypatch, tmp_p
     assert result["verdict"] == "error"
     assert "expected c200559" in result["reason"]
     assert result["stack"]["name"] == "test-a"
-    assert result["stack"]["autoware_commit"] == "deadbee"
+    assert result["stack"]["autoware_commit"] == actual
     assert result["stack"]["expected_commit"] == "c200559"
-    assert result["stack"]["commit_match"] is False
+    assert result["stack"]["commit_match"] is match
 
 
 def test_runner_rejects_unknown_stack_config(runner, tmp_path):

@@ -186,9 +186,9 @@ def main(argv=None):
     }
     # In attach mode the running Autoware may not come from this workspace, so only
     # a launch can be verified against the profile's pinned commit.
-    if not args.attach and match is False:
+    if not args.attach and stack_cfg.expected_autoware_commit and match is not True:
         result["reason"] = (
-            f"stack config {stack_cfg.name}: {stack_cfg.autoware_path()} is at commit {autoware_commit}, "
+            f"stack config {stack_cfg.name}: {stack_cfg.autoware_path()} is at commit {autoware_commit or 'unknown'}, "
             f"expected {stack_cfg.expected_autoware_commit}"
         )
         (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")

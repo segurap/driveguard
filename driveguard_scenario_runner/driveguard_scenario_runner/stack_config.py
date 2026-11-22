@@ -6,6 +6,7 @@ the package's configs/ directory, or an explicit path to a YAML file.
 """
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 from typing import Optional, Tuple
 
 import yaml
@@ -45,7 +46,8 @@ def available_configs() -> list:
 
 def commit_matches(expected: Optional[str], actual: Optional[str]) -> Optional[bool]:
     """Compare commits of possibly different abbreviation lengths; None = unknown."""
-    if not expected or not actual:
+    if not all(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{7,40}', value)
+               for value in (expected, actual)):
         return None
     return actual.startswith(expected) or expected.startswith(actual)
 
@@ -66,6 +68,9 @@ def load_stack_config(name_or_path) -> StackConfig:
                 raise ValueError("extra_env must map strings to strings")
             data["extra_env"] = tuple(sorted(env.items()))
         config = StackConfig(**data, source_path=str(path))  # unknown or missing keys raise TypeError
+        expected = config.expected_autoware_commit
+        if expected is not None and (not isinstance(expected, str) or not re.fullmatch(r'[0-9a-f]{7,40}', expected)):
+            raise ValueError('expected_autoware_commit must be a Git commit of 7 to 40 hexadecimal characters')
         for key in ("name", "autoware_dir"):
             if not isinstance(getattr(config, key), str) or not getattr(config, key):
                 raise ValueError(f"{key} must be a non-empty string")
