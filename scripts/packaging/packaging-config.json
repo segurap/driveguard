@@ -1,6 +1,6 @@
 {
   "candidate_commit": "d6e936e978ba8ddbcc096d6ec7b70a262765b011",
-  "archive_sha256": "7449d24495cd1e01acd13b57420f2a406f9f78b09f6b6f767507636734d743e7",
+  "source_sha256": "5f527e744b299d6f6d7c02a65abfa0eed24c5c781cf212f7964eb425f6959b9b",
   "ros_setup": "/opt/ros/humble/setup.bash",
   "package": "driveguard_scenario_runner",
   "compare_command": "compare_runs",

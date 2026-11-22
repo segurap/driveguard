@@ -4,12 +4,48 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import shutil
 import subprocess
+import tarfile
 import tempfile
 
 
 EVIDENCE = Path(__file__).resolve().parent
+
+
+def extract_candidate(archive, source, expected_digest):
+    """Verify source files independently of the tar container metadata."""
+    with tarfile.open(archive, "r:*") as bundle:
+        files = {}
+        seen = set()
+        for member in bundle:
+            name = PurePosixPath(member.name)
+            if (not name.parts or name.is_absolute() or ".." in name.parts
+                    or "\\" in member.name or name.as_posix() in seen):
+                raise ValueError(f"Invalid or duplicate archive path: {member.name}")
+            key = name.as_posix()
+            seen.add(key)
+            if member.isdir():
+                continue
+            if member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE):
+                raise ValueError(f"Unsupported archive member type: {member.name}")
+            with bundle.extractfile(member) as stream:
+                digest = hashlib.sha256(stream.read()).hexdigest()
+            files[key] = (member, bool(member.mode & 0o100), digest)
+
+        # Sorted paths, executable bits, and file contents identify the source.
+        manifest = [(name, executable, digest) for name, (_, executable, digest) in sorted(files.items())]
+        digest = hashlib.sha256(json.dumps(manifest, separators=(",", ":")).encode()).hexdigest()
+        if digest != expected_digest:
+            raise ValueError(f"Candidate source checksum mismatch: {archive} ({digest})")
+
+        for name, (member, executable, _) in files.items():
+            target = source / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with bundle.extractfile(member) as stream, target.open("xb") as output:
+                shutil.copyfileobj(stream, output)
+            target.chmod(0o755 if executable else 0o644)
 
 
 def smoke_environment(config, config_dir):
@@ -68,7 +104,7 @@ ros2 run "$4" "$5" "$scenario" --stack-config "$7" --pins "$8" \\
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", nargs="?", type=Path,
-                        help="Use a checksum-verified archive instead of exporting the pinned Git commit.")
+                        help="Use a source-verified archive instead of exporting the pinned Git commit.")
     parser.add_argument("--config", type=Path, default=EVIDENCE / "packaging-config.json",
                         help="JSON inputs for the build and comparison.")
     parser.add_argument("--smoke", action="store_true",
@@ -82,7 +118,7 @@ def main():
         ros_setup = (config_path.parent / config["ros_setup"]).resolve()
         package = config["package"]
         compare_command = config["compare_command"]
-        archive_sha256 = config["archive_sha256"]
+        source_sha256 = config["source_sha256"]
         build_checks = [" ".join(config[key]) for key in ("executables", "scenarios", "profiles")]
         run_a, run_b, expected_report = [
             Path(config[key]) for key in ("run_a", "run_b", "expected_report")
@@ -94,8 +130,6 @@ def main():
         parser.exit(1, f"ROS setup file not found: {ros_setup}\n")
     if archive is not None and not archive.is_file():
         parser.exit(1, f"Candidate archive not found: {archive}\n")
-    if archive is not None and hashlib.sha256(archive.read_bytes()).hexdigest() != archive_sha256:
-        parser.exit(1, f"Candidate archive checksum mismatch: {archive}\n")
     if archive is None:
         repo = subprocess.check_output(
             ["git", "-C", EVIDENCE, "rev-parse", "--show-toplevel"], text=True,
@@ -119,7 +153,10 @@ def main():
             ["git", "-C", repo, "archive", "--format=tar", "-o", archive, candidate],
             check=True,
         )
-    subprocess.run(["tar", "-xf", archive, "-C", source], check=True)
+    try:
+        extract_candidate(archive, source, source_sha256)
+    except (OSError, ValueError, tarfile.TarError) as exc:
+        parser.exit(1, f"Candidate extraction failed: {exc}\n")
     subprocess.run(
         ["bash", EVIDENCE / "build-candidate.sh", workspace, ros_setup, package, *build_checks,
          smoke_runtime[0] if smoke_runtime else ""],

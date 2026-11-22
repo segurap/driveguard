@@ -9,7 +9,23 @@ python3 scripts/packaging/reproduce_packaging.py
 
 The wrapper exports the commit into a fresh temporary workspace. It verifies the installed CLI, four scenarios and their criteria files, and both Autoware profiles. The installed comparator writes `scorecard/comparison.md` and `scorecard/comparison.json`. It checks the run IDs, verdicts, comparability, and metric rows against the [recorded baseline scorecard](../../results/driveguard_config_compare/baseline/comparison.md). The wrapper prints the workspace path, which also contains the build log and installed-file inventory.
 
-The inputs are in [packaging-config.json](packaging-config.json). A positional argument accepts a previously exported archive with the configured SHA-256, which allows use without Git history on the target. Use `--config` to select a different package or comparable pair.
+The inputs are in [packaging-config.json](packaging-config.json). The configured `source_sha256` verifies the sorted file paths, executable flags, and file contents. Git tar headers and directory metadata can vary across hosts, so the wrapper verifies the exported source independently of those details. Use `--config` to select a different package or comparable pair.
+
+## Run without a Git checkout
+
+From the repository root, export the exact candidate:
+
+```bash
+git archive --format=tar -o candidate.tar d6e936e978ba8ddbcc096d6ec7b70a262765b011
+```
+
+Copy `candidate.tar`, `reproduce_packaging.py`, `build-candidate.sh`, and `packaging-config.json` into one directory on the target host. Run this inside that directory:
+
+```bash
+python3 reproduce_packaging.py ./candidate.tar
+```
+
+The archive-based workflow verifies the same pinned source and exports the same reports without requiring repository history on the target.
 
 ## Optional live GPU smoke run
 
