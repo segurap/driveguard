@@ -231,6 +231,19 @@ def verify_run_directory(run_dir: Path, strict_timestamps: bool = False) -> tupl
     return errors, warnings, info
 
 
+def verify_evidence_directory(path, strict_timestamps=False):
+    if path.name != "driveguard_config_compare":
+        return verify_run_directory(path, strict_timestamps)
+
+    repo = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [str(repo), str(repo / "driveguard_scenario_runner")]
+    try:
+        from driveguard_config_compare.evidence_gate import verify_collection
+    except ImportError as exc:
+        return [f"Comparison evidence validator unavailable: {exc}"], [], {"path": str(path)}
+    return verify_collection(path, verify_run_directory, strict_timestamps)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Verify submitted simulation evidence against DriveGuard quality gates."
@@ -262,7 +275,8 @@ def main():
             if not path.is_dir():
                 continue
             timestamp = path.name.split("_", 1)[0]
-            if (UTC_TIMESTAMP_PATTERN.fullmatch(timestamp)
+            if (path.name == "driveguard_config_compare"
+                    or UTC_TIMESTAMP_PATTERN.fullmatch(timestamp)
                     or RUNNER_TIMESTAMP_PATTERN.fullmatch(timestamp)
                     or any((path / artifact).exists() for artifact in ("result.json", "scenario.yaml", "logs"))):
                 target_dirs.append(path)
@@ -278,13 +292,15 @@ def main():
 
     for run_dir in target_dirs:
         print(f"\nVerifying run: {run_dir.name}")
-        errors, warnings, info = verify_run_directory(
+        errors, warnings, info = verify_evidence_directory(
             run_dir, strict_timestamps=args.strict_timestamps
         )
 
         print(f"  Scenario: {info.get('scenario', 'UNKNOWN')}")
         print(f"  Verdict:  {info.get('verdict', 'UNKNOWN')}")
         print(f"  Mode:     {info.get('mode', 'UNKNOWN')}")
+        if "runs_checked" in info:
+            print(f"  Nested evidence: {info['runs_checked']} runs, {info['reports_checked']} comparisons")
         if "timestamp_format" in info:
             print(f"  Format:   {info['timestamp_format']}")
 

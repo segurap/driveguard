@@ -83,7 +83,7 @@ if [ -n "$PYTEST_CMD" ]; then
         $PYTEST_CMD "$TEST_DIR" -v
     else
         echo "-> Running unit tests only (skipping tests that require ROS 2 / FakeAutoware)..."
-        $PYTEST_CMD "$TEST_DIR" -v \
+        $PYTEST_CMD "$TEST_DIR" "$REPO_ROOT/driveguard_config_compare/tests/test_evidence_gate.py" -v \
             --ignore="$TEST_DIR/test_runner_fake_stack.py" \
             --ignore="$TEST_DIR/test_faults.py" \
             --ignore="$TEST_DIR/test_scheduled_relay_unit.py"
