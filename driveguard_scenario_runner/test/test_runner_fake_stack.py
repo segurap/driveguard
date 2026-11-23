@@ -133,6 +133,18 @@ def test_vehicle_that_never_moves_is_stuck(fake_stack, tmp_path):
     assert result["verdict"] == "fail_stuck"
 
 
+@pytest.mark.parametrize("fake_stack", [{"never_move": True}], indirect=True)
+def test_drive_timeout_is_saved_in_result(fake_stack, tmp_path):
+    scenario = SCENARIO.replace("drive_timeout_s: 20", "drive_timeout_s: 0.5")
+
+    code, result, _ = run(tmp_path, scenario)
+
+    assert code == 1, result
+    assert result["verdict"] == "fail_timeout"
+    assert result["reason"] == "fail_timeout"
+    assert result["metrics"]["max_speed_mps"] == 0
+
+
 def test_lidar_dropout_drops_scans_inside_the_window(fake_stack, tmp_path):
     code, result, _ = run(tmp_path, LIDAR_DROPOUT)
     assert code == 0, result
