@@ -1,6 +1,6 @@
 # DriveGuard Task 4.7 Qualification Evidence
 
-**Partial qualification.** All four GitHub checks passed on candidate `c26be66`. A live AWSIM abort run remains open. The Task 4.6 GPU smoke result supports normal driving on Autoware B. [Draft PR #11 checks](https://github.com/segurap/driveguard/pull/11/checks)
+**Partial qualification.** All four GitHub checks passed on candidate `c26be66`. Live UC-03 passed on pinned Autoware B at `735093f`. The verified [result](../results/20261123-215617_shinjuku_spawn_to_lanelet136/result.json) and [live verifier log](../results/20261123-215617_shinjuku_spawn_to_lanelet136/logs/live.log) document the run. Autoware B satisfies the agreed single-profile live UC-03 scope. Autoware A live coverage is deferred because of the reported ECR image pull rate limit. The Task 4.6 GPU smoke result supports normal driving on Autoware B. [Draft PR #11 checks](https://github.com/segurap/driveguard/pull/11/checks)
 
 ## What passed
 
@@ -66,12 +66,12 @@ The [collection validator](../driveguard_config_compare/evidence_gate.py) report
 
 ## What remains open
 
-- **UC-03 live abort.** Build the candidate in a pinned [AWSIM and Autoware environment](driveguard_config_compare/gpu-runbook.md). Confirm the stop service, request an abort while vehicle speed is above the configured stopped threshold, and retain the observed speed, request acknowledgment, logs, and `result.json`. The local AWSIM attempt stopped at simulator readiness before Autoware started. [Local startup log](evidence/task-4.7/uc03-live-a-11dccbca-590c-4143-a505-887b4a991e5e/live.log)
+- **UC-03 evidence review.** Review the [Autoware B result](../results/20261123-215617_shinjuku_spawn_to_lanelet136/result.json) and [live verifier log](../results/20261123-215617_shinjuku_spawn_to_lanelet136/logs/live.log).
 - **Qualification criteria.** The existing A/B evidence uses unseeded traffic. The five-run repeatability check and CI-triggered GPU smoke evidence remain unverified. The recorded launch adjustments and gaps in detection or response timestamps limit the claims that can be made from the saved fault runs.
 
 | Pending check | Evidence needed to close it |
 |---|---|
-| UC-02 live execution and UC-03 live abort | A fresh run on the pinned candidate with readiness, motion before abort, request acknowledgment, and the observed stop or timeout. The saved fault runs come from earlier revisions. Collect a pinned candidate fault run if claiming live fault behavior for this revision. |
+| UC-02 live execution | The saved fault runs come from earlier revisions. Collect a pinned candidate fault run if claiming live fault behavior for this revision. |
 | NFR-002 launch changes | Review the documented manual LiDAR launch edit on profile A and the packaged remap on B against the source-change criterion. Record which launch changes are acceptable for qualification. [Operator notes](../results/driveguard_config_compare/operator-notes.md) |
 | NFR-003 independent evaluation | Establish an independent arrival or collision observation if required for sign-off. The current measurements and their dependencies are listed in the criteria assessment below. |
 | NFR-004 repeatability and NFR-007 traceability | Confirm the pinned AWSIM environment exposes a controllable traffic seed. If it does, record the seed and environment pins for five matched runs and compare the verdicts and metrics. Keep repeatability open if seed control cannot be established. |
@@ -155,11 +155,13 @@ Requirements FR-02 through FR-09, FR-11, and FR-12.
 
 ## UC-03 Abort an active test
 
+The live Autoware B run `20261123-215617_shinjuku_spawn_to_lanelet136` used an L40S and matched the pinned Autoware commit `5b27e88e84683deb4afaf0aa917f80082a608871`. The verifier requested abort at 0.110 m/s. The result recorded `aborted` and `stopped`, with a configured stop threshold of 0.1 m/s and a 2 s hold. The verifier exited 0. [Result](../results/20261123-215617_shinjuku_spawn_to_lanelet136/result.json) ? [Verifier log](../results/20261123-215617_shinjuku_spawn_to_lanelet136/logs/live.log) ? [Build log](../results/20261123-215617_shinjuku_spawn_to_lanelet136/logs/build.log) ? [Source hashes](../results/20261123-215617_shinjuku_spawn_to_lanelet136/logs/source-sha256.txt)
+
 Requirements FR-07 through FR-10 and FR-12.
 
 | Flow | Expected behavior | Observed evidence | Status |
 |---|---|---|---|
-| Main | Record the abort, deactivate the fault, request a stop, and save the observed outcome. | FakeAutoware confirmed a stop after an abort and verified that an active GNSS fault ended before the stop request. A live AWSIM abort remains open. [Hosted FakeAutoware checks](https://github.com/segurap/driveguard/actions/runs/45234299636/job/137901800510) | **Partial** |
+| Main | Record the abort, deactivate the fault, request a stop, and save the observed outcome. | FakeAutoware confirmed a stop after an abort and verified that an active GNSS fault ended before the stop request. Live AWSIM with Autoware B confirmed the stop after a moving abort. [Hosted FakeAutoware checks](https://github.com/segurap/driveguard/actions/runs/45234299636/job/137901800510) ? [Live result](../results/20261123-215617_shinjuku_spawn_to_lanelet136/result.json) | **Verified for the agreed scope** |
 | A1 Stop interface unavailable | Report that the stop request could not be sent. | FakeAutoware verified the unavailable-interface outcome. [Hosted FakeAutoware checks](https://github.com/segurap/driveguard/actions/runs/45234299636/job/137901800510) | **Verified with FakeAutoware** |
 | A2 Vehicle does not stop | Record the timeout if the vehicle fails to stop. | FakeAutoware verified the timeout outcome. [Hosted FakeAutoware checks](https://github.com/segurap/driveguard/actions/runs/45234299636/job/137901800510) | **Verified with FakeAutoware** |
 | A3 No test active | Report that there is no active test to abort. | The installed ROS 2 command reported no active run and returned exit code 2. [Build and verification log](evidence/task-4.7/uc03-installed-abort-467cbde3-987b-4c4e-a277-6d46479c9b39.log) | **Verified locally** |
