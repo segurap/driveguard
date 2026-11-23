@@ -25,7 +25,9 @@ jobs:
 
       - name: Install test dependencies
         id: dependencies
-        run: bash ci/install_ros_test_dependencies.sh python3-coverage python3-zstandard ffmpeg
+        run: |
+          bash ci/install_ros_test_dependencies.sh python3-coverage python3-pip ffmpeg
+          python3 -m pip install -r driveguard_config_compare/requirements.txt
 
       - name: Measure non-ROS test coverage
         id: offline
