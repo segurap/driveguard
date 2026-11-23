@@ -18,6 +18,7 @@ from .adapter import AdapterError, RouteStatus, StopInterfaceUnavailable
 from .abort import service_name
 from .autoware_adapter import DEFAULT_AUTOWARE_DIR, AutowareAdapter
 from .awsim import Awsim, SimulatorError
+from .compare import write_atomically
 from .faults import GNSS_INJECTED_TOPIC, LIDAR_INJECTED_NAME, FaultError, LidarDropout, ScheduledRelay
 from .monitor import DriveMonitor, Verdict
 from .scenario import ScenarioError, load_scenario
@@ -174,6 +175,16 @@ def parse_args(argv):
     return args
 
 
+def save_result(run_dir, result):
+    path = run_dir / "result.json"
+    try:
+        write_atomically(path, json.dumps(result, indent=2) + "\n")
+    except OSError as exc:
+        print(f"Cannot save run result to {path}: {exc}", file=sys.stderr)
+        return False
+    return True
+
+
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
@@ -189,8 +200,12 @@ def main(argv=None):
 
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}_{scenario.name}"
     run_dir = args.results_dir / run_id
-    run_dir.mkdir(parents=True)
-    shutil.copy(args.scenario, run_dir / "scenario.yaml")
+    try:
+        run_dir.mkdir(parents=True)
+        shutil.copy(args.scenario, run_dir / "scenario.yaml")
+    except OSError as exc:
+        print(f"Cannot prepare run evidence at {run_dir}: {exc}", file=sys.stderr)
+        return 2
     log("Run %s  ->  %s" % (run_id, run_dir))
 
     result = {
@@ -221,7 +236,7 @@ def main(argv=None):
             f"stack config {stack_cfg.name}: {stack_cfg.autoware_path()} is at commit {autoware_commit or 'unknown'}, "
             f"expected {stack_cfg.expected_autoware_commit}"
         )
-        (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        save_result(run_dir, result)
         log(f"ERROR: {result['reason']}")
         return 2
 
@@ -397,8 +412,7 @@ def main(argv=None):
             result["verdict"] = Verdict.ERROR.value
             result["reason"] = f"diagnostics failed: {exc}"
         result["wall_time_s"] = round(time.monotonic() - t0, 1)
-        # print(json.dumps(result, indent=2))
-        (run_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        saved = save_result(run_dir, result)
 
         if not args.attach:
             log("Shutting down Autoware and AWSIM")
@@ -410,6 +424,8 @@ def main(argv=None):
         signal.signal(signal.SIGINT, previous_sigint)
         signal.signal(signal.SIGTERM, previous_sigterm)
 
+    if not saved:
+        return 2
     log(f"Verdict: {result['verdict'].upper()}" + (f" ({result['reason']})" if result["reason"] else ""))
     log(f"Result: {run_dir / 'result.json'}")
     if result["verdict"] == Verdict.PASS.value:

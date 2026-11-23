@@ -145,6 +145,36 @@ def test_drive_timeout_is_saved_in_result(fake_stack, tmp_path):
     assert result["metrics"]["max_speed_mps"] == 0
 
 
+def test_result_write_failure_reports_error_and_cleans_up(fake_stack, tmp_path, monkeypatch, capsys):
+    original_write = runner.write_atomically
+    original_stop = runner.Awsim.stop
+    stopped = []
+
+    def block_result_path(path, text):
+        path.mkdir()
+        original_write(path, text)
+
+    def record_stop(sim):
+        original_stop(sim)
+        stopped.append(True)
+
+    monkeypatch.setattr(runner, "write_atomically", block_result_path)
+    monkeypatch.setattr(runner.Awsim, "stop", record_stop)
+    scenario = tmp_path / "scenario.yaml"
+    scenario.write_text(SCENARIO)
+    results = tmp_path / "results"
+
+    assert runner.main([str(scenario), "--attach", "--results-dir", str(results)]) == 2
+    output = capsys.readouterr()
+    assert "Cannot save run result" in output.err
+    assert "Result:" not in output.out and "Verdict: PASS" not in output.out
+    assert stopped == [True]
+    (run_dir,) = results.iterdir()
+    assert (run_dir / "scenario.yaml").is_file()
+    assert not (run_dir / "result.json").is_file()
+    assert not list(run_dir.glob("result.json?*"))
+
+
 def test_lidar_dropout_drops_scans_inside_the_window(fake_stack, tmp_path):
     code, result, _ = run(tmp_path, LIDAR_DROPOUT)
     assert code == 0, result
