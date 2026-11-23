@@ -1,8 +1,0 @@
-{
-  "scenario": "shinjuku_lidar_dropout",
-  "started_at": "2026-11-23T01:09:38Z",
-  "updated_at": "2026-11-23T01:11:57.700979+00:00",
-  "state": "failed",
-  "detail": "Scenario runner exited unsuccessfully.",
-  "runner_exit": 2
-}
