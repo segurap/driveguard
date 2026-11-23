@@ -134,8 +134,9 @@ CI requires the newest recorded run for each scenario to pass. It checks
 `results/` and the committed configuration-comparison run archive. A PR that
 changes the runner, scenarios, launch script, package configuration, or stack
 integration must add fresh launch-mode evidence for every scenario. The
-recorded DriveGuard revision must match the PR's simulation files, and each
-run must include non-empty AWSIM and Autoware logs.
+recorded run start date must be on or after the PR opening date, using UTC
+for both dates. Each run must record the DriveGuard and Autoware revisions and
+include non-empty AWSIM and Autoware logs.
 
 Run the suite from a committed checkout on a GPU host with AWSIM, Autoware,
 and the full test dependencies installed. Launch mode checks for an NVIDIA GPU,

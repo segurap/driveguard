@@ -43,9 +43,10 @@ jobs:
       - name: Verify Submitted Simulation Evidence
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_OPENED_AT: ${{ github.event.pull_request.created_at }}
         run: |
           if [ -n "$PR_BASE_SHA" ]; then
-            ./ci/verify_evidence.sh --pr-base "$PR_BASE_SHA"
+            ./ci/verify_evidence.sh --pr-base "$PR_BASE_SHA" --pr-opened-at "$PR_OPENED_AT"
           else
             ./ci/verify_evidence.sh --latest
           fi

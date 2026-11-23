@@ -19,7 +19,7 @@ This design establishes an efficient, reproducible test and continuous-integrati
 
 > [!IMPORTANT]
 > **GitHub Actions cannot run GPU-enabled simulation tests** due to runner hardware and cost constraints.<br>
-> GPU-enabled tests against AWSIM and the selected autonomy stack **must be run by the developer** (locally or on a Cloud GPU). The developer commits the relevant results and logs with the PR and includes a short summary in its description. CI runs code quality checks and automated checks of submitted results and logs. Reviewers assess the scenario outcome and investigate flagged issues. CI checks that each scenario has a passing latest run. For changes to simulation files, CI requires new launch-mode evidence and checks that the recorded DriveGuard revision matches the PR’s simulation files. The reviewer still evaluates whether the submitted artifacts represent the reported run.
+> GPU-enabled tests against AWSIM and the selected autonomy stack **must be run by the developer** (locally or on a Cloud GPU). The developer commits the relevant results and logs with the PR and includes a short summary in its description. CI runs code quality checks and automated checks of submitted results and logs. Reviewers assess the scenario outcome and investigate flagged issues. CI checks that each scenario has a passing latest run. For changes to simulation files, CI requires new launch-mode evidence and checks that each newly submitted run started on or after the PR opening date in UTC. The reviewer still evaluates whether the submitted artifacts represent the reported run.
 
 ---
 

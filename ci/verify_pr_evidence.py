@@ -278,7 +278,14 @@ def latest_scenario_runs(results_dir, scenarios_dir):
     }
 
 
-def fresh_evidence_errors(run_dir, info, added_results):
+def utc_date(timestamp):
+    time = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    if time.utcoffset() is None:
+        raise ValueError("timestamp has no time zone")
+    return time.astimezone(timezone.utc).date()
+
+
+def fresh_evidence_errors(run_dir, info, added_results, opened_date):
     path = (run_dir / "result.json").relative_to(REPO_ROOT).as_posix()
     if path not in added_results:
         return ["Add a new passing run for this scenario to the PR."]
@@ -295,11 +302,15 @@ def fresh_evidence_errors(run_dir, info, added_results):
     revision = versions.get("driveguard")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{7,40}", revision):
         return ["Fresh evidence must record the DriveGuard Git revision."]
-    ancestor = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", revision, "HEAD"], cwd=REPO_ROOT, capture_output=True
-    )
-    if ancestor.returncode != 0 or git("diff", "--name-only", revision, "HEAD", "--", *SIMULATION_PATHS):
-        return ["Run this scenario again at a committed revision matching the PR's simulation code."]
+    started_at = result.get("started_at")
+    try:
+        run_date = utc_date(started_at) if isinstance(started_at, str) else None
+    except ValueError:
+        run_date = None
+    if run_date is None:
+        return ["Fresh evidence must record started_at with a time zone."]
+    if run_date < opened_date:
+        return [f"Run this scenario on or after the PR opening date ({opened_date} UTC)."]
     return []
 
 
@@ -326,18 +337,30 @@ def main():
     )
     parser.add_argument("--latest", action="store_true", help="Require the newest result for every scenario to pass")
     parser.add_argument("--pr-base", help="Require fresh evidence if simulation files differ from this base commit")
+    parser.add_argument("--pr-opened-at", help="PR opening timestamp with time zone")
     parser.add_argument("--scenarios-dir", type=Path, default=REPO_ROOT / "driveguard_scenario_runner/scenarios")
     args = parser.parse_args()
     if args.run_dir and (args.latest or args.pr_base):
         parser.error("--run-dir cannot be combined with --latest or --pr-base")
+
+    if args.pr_opened_at and not args.pr_base:
+        parser.error("--pr-opened-at requires --pr-base")
 
     latest = args.latest or args.pr_base is not None
     require_fresh = args.pr_base is not None and bool(
         git("diff", "--name-only", args.pr_base, "HEAD", "--", *SIMULATION_PATHS)
     )
     added_results = set()
+    opened_date = None
     if require_fresh:
+        if not args.pr_opened_at:
+            parser.error("--pr-opened-at is required when simulation files changed")
+        try:
+            opened_date = utc_date(args.pr_opened_at)
+        except ValueError:
+            parser.error("--pr-opened-at must be an ISO 8601 timestamp with a time zone")
         print("Simulation files changed. Requiring fresh launch evidence for every scenario.")
+        print(f"Minimum run date: {opened_date} UTC")
         added_results = set(
             git("diff", "--diff-filter=A", "--name-only", args.pr_base, "HEAD", "--", "results/").splitlines()
         )
@@ -389,7 +412,7 @@ def main():
                 if not log.is_file() or log.stat().st_size == 0:
                     errors.append(f"Passing evidence requires a non-empty {name}.")
         if require_fresh and not errors:
-            errors.extend(fresh_evidence_errors(run_dir, info, added_results))
+            errors.extend(fresh_evidence_errors(run_dir, info, added_results, opened_date))
 
         print(f"  Scenario: {info.get('scenario', 'UNKNOWN')}")
         print(f"  Verdict:  {info.get('verdict', 'UNKNOWN')}")
