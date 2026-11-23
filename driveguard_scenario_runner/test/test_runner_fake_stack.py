@@ -239,6 +239,24 @@ def test_required_traffic_lights_arrive_before_engage(fake_stack, tmp_path):
     assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
 
 
+def test_missing_lidar_timing_evidence_is_saved_as_error(fake_stack, tmp_path, monkeypatch):
+    original_arm = runner.arm_fault
+
+    def arm_without_velocity_timestamp(dropout, sim):
+        monkeypatch.setattr(sim, "sim_time_s", lambda: None)
+        original_arm(dropout, sim, timeout_s=0)
+
+    monkeypatch.setattr(runner, "arm_fault", arm_without_velocity_timestamp)
+    code, result, _ = run(tmp_path, LIDAR_DROPOUT)
+
+    assert code == 2, result
+    assert result["verdict"] == "error"
+    assert "no simulator velocity timestamp" in result["reason"]
+    assert result["metrics"] == {}
+    assert result.get("fault_score") is None
+    assert result["fault"]["dropped"] == 0
+
+
 @pytest.mark.parametrize("fake_stack", [{"traffic_light_delay_s": None},
                                         {"traffic_light_delay_s": None, "publish_traffic_before_route": True}],
                          indirect=True)
