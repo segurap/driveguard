@@ -1,0 +1,12 @@
+Starting >>> driveguard_scenario_runner
+Finished <<< driveguard_scenario_runner [0.94s]
+
+Summary: 1 package finished [1.40s]
+driveguard_scenario_runner abort_run
+driveguard_scenario_runner compare_runs
+driveguard_scenario_runner report_run
+driveguard_scenario_runner run_scenario
+No active run to abort in this ROS domain (no-active-run-008a2731-17b1-41f1-afca-db1e09f68b19).
+[ros2run]: Process exited with failure 2
+Installed abort_run exit code: 2
+Verification exit code: 0
