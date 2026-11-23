@@ -1,0 +1,238 @@
+"""Publish a fault matrix from retained simulation runs and a Python coverage report."""
+
+import argparse
+from datetime import datetime, timezone
+from itertools import combinations
+import json
+from pathlib import Path
+
+from driveguard_config_compare.prepare_comparison import startup_phases
+from driveguard_scenario_runner.compare import (
+    ComparisonError,
+    build_comparison,
+    configuration_description,
+    load_run,
+    render_markdown,
+    stack_identity,
+)
+
+PASSING = {"pass", "PASSED"}
+
+
+def run_time(result):
+    """Use the recorded timestamp, falling back to the timestamp in the run ID."""
+    if result.get("started_at"):
+        stamp = datetime.fromisoformat(result["started_at"])
+        if stamp.tzinfo is not None:
+            return stamp.astimezone(timezone.utc)
+    stamp = result["run_id"].partition("_")[0]
+    pattern = "%Y%m%dT%H%M%SZ" if stamp.endswith("Z") else "%Y%m%d-%H%M%S"
+    return datetime.strptime(stamp, pattern).replace(tzinfo=timezone.utc)
+
+
+def variant_key(result):
+    stack = stack_identity(result)
+    commit = stack["autoware_commit"]
+    expected = (result.get("stack") or {}).get("expected_commit")
+    if commit and expected and expected.startswith(commit):
+        commit = expected
+    return stack["name"] or "unlabelled", commit or "unknown"
+
+
+def collect_runs(results_dir):
+    latest = {}
+    problems = []
+    for result_path in sorted(results_dir.rglob("result.json")):
+        try:
+            run = load_run(result_path.parent)
+            result = run["result"]
+            if not isinstance(result, dict) or not isinstance(run["scenario"], dict):
+                raise ValueError("result and scenario must be mappings")
+            if result["run_id"] != result_path.parent.name or result["scenario"] != run["scenario"]["name"]:
+                raise ValueError("run ID or scenario disagrees with retained evidence")
+            stamp = run_time(result)
+            key = (result["scenario"], *variant_key(result))
+            if key not in latest or stamp >= latest[key][0]:
+                latest[key] = (stamp, run)
+        except (ComparisonError, KeyError, TypeError, ValueError, AttributeError) as error:
+            problems.append(f"{result_path}: {error}")
+    return latest, problems
+
+
+def row_for(scenario, variant, entry):
+    name, commit = variant
+    row = {"scenario": scenario, "variant": name, "autoware_commit": commit, "outcome": "missing"}
+    if entry is None:
+        return row
+
+    stamp, run = entry
+    path = Path(run["dir"])
+    result = run["result"]
+    runner_log = path / "recording-metadata/runner.log"
+    retained_paths = (
+        "result.json", "scenario.yaml", "ci-status.json", "logs/autoware.log", "logs/awsim.log",
+        "recording-metadata/runner.log", "recording-metadata/request.json",
+        "recording-metadata/events.json", "recording-metadata/status.json",
+    )
+    row.update({
+        "outcome": result.get("verdict") or "unknown",
+        "summary": result.get("reason"),
+        "started_at": stamp.isoformat(),
+        "run_id": result["run_id"],
+        "mode": result.get("mode"),
+        "seeds": result.get("seeds") or run["scenario"].get("seeds") or {
+            "scenario": result.get("seed", run["scenario"].get("seed")),
+            "awsim_traffic": "unseeded where documented; otherwise not recorded",
+        },
+        "versions": result.get("versions"),
+        "stack": result.get("stack"),
+        "configuration": configuration_description(stack_identity(result) | {"full": result.get("stack")}),
+        "timing": {
+            "wall_time_s": result.get("wall_time_s"),
+            **(startup_phases(runner_log) if runner_log.is_file() else {}),
+        },
+        "metrics": result.get("metrics"),
+        "diagnostics": result.get("diagnostics"),
+        "observations": result.get("observations"),
+        "scenario_definition": run["scenario"],
+        "fault": result.get("fault"),
+        "fault_score": result.get("fault_score"),
+        "evidence": {item: str(path / item) for item in retained_paths if (path / item).is_file()},
+    })
+    return row
+
+
+def coverage_summary(coverage):
+    if coverage is None:
+        return "unavailable"
+    totals = coverage["totals"]
+    statements = totals["num_statements"]
+    covered = totals["covered_lines"]
+    summary = f"**{100 * covered / max(statements, 1):.1f}% statement coverage** ({covered}/{statements})"
+    if totals.get("num_branches"):
+        branches = totals["num_branches"]
+        covered = totals["covered_branches"]
+        summary += f", **{100 * covered / branches:.1f}% branch coverage** ({covered}/{branches})"
+    return summary
+
+
+def render_summary(report):
+    lines = [
+        "# Nightly Autoware baseline",
+        "",
+        f"Reporting commit: `{report['commit']}`",
+        "Simulation source: retained results.",
+        "",
+        "## Observations",
+        "",
+    ]
+    rows = report["matrix"]
+    passed = sum(row["outcome"] in PASSING for row in rows)
+    missing = sum(row["outcome"] == "missing" for row in rows)
+    lines.append(f"- {passed} passing, {len(rows) - passed - missing} other recorded outcomes, {missing} missing.")
+    lines.append(f"- {sum(pair['comparable'] for pair in report['comparisons'])} comparable scorecard pairs.")
+    for row in rows:
+        if row.get("summary") and row["outcome"] not in PASSING:
+            lines.append(f"- {row['scenario']} / {row['variant']}: {row['summary']}")
+    for issue in report["problems"]:
+        lines.append(f"- Evidence issue: {issue}")
+    lines += ["", "## Python coverage", ""]
+    outcomes = report["test_outcomes"]
+    label = (
+        "Combined test coverage"
+        if report["fake_coverage"] is not None and all(outcome == "success" for outcome in outcomes.values())
+        else "Available test coverage (partial)"
+    )
+    lines.append(f"- {label}: {coverage_summary(report['coverage'])}")
+    lines.append(f"- Fake Autoware tests only: {coverage_summary(report['fake_coverage'])}")
+    for suite, outcome in report["test_outcomes"].items():
+        lines.append(f"- {suite} test step: {outcome}")
+    lines += [
+        "", "## Simulation fault matrix", "",
+        "| Scenario | Variant | Outcome | Recorded (UTC) | Sim drive (s) | Stop after fault (s) | Run ID |",
+        "| --- | --- | --- | --- | ---: | ---: | --- |",
+    ]
+    for row in rows:
+        values = (
+            row["scenario"], f"{row['variant']} ({row['autoware_commit'][:12]})", row["outcome"],
+            row.get("started_at"), (row.get("metrics") or {}).get("drive_sim_time_s"),
+            (row.get("fault_score") or {}).get("time_to_stop_s"), row.get("run_id"),
+        )
+        cells = ["—" if value is None else str(value).replace("|", r"\|").replace("\n", " ") for value in values]
+        lines.append("| " + " | ".join(cells) + " |")
+    if report["comparisons"]:
+        lines += ["", "## Performance scorecards", ""]
+        for pair in report["comparisons"]:
+            status = "comparable" if pair["comparable"] else "incomparable; see findings"
+            lines.append(f"- {pair['scenario']} · {pair['variants'][0]} vs {pair['variants'][1]} ({status})")
+    if report["retained_reports"]:
+        lines += ["", "## Retained observations and audits", ""]
+        lines.extend(f"- `{path}`" for path in report["retained_reports"])
+    lines += [
+        "", "The report artifact contains the detailed JSON matrix, raw coverage JSON, and Markdown scorecards.",
+        "Unseeded traffic and other comparability findings are retained with each scorecard.", "",
+    ]
+    return "\n".join(lines)
+
+
+def read_coverage(path):
+    return json.loads(path.read_text()) if path and path.is_file() else None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--results-dir", type=Path, default=Path("results"))
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--coverage-json", type=Path)
+    parser.add_argument("--fake-coverage-json", type=Path)
+    parser.add_argument("--offline-outcome", default="not reported")
+    parser.add_argument("--fake-outcome", default="not reported")
+    args = parser.parse_args()
+    latest, problems = collect_runs(args.results_dir)
+    scenarios = sorted({key[0] for key in latest})
+    variants = sorted({key[1:] for key in latest})
+    report = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "commit": args.commit,
+        "coverage": read_coverage(args.coverage_json),
+        "fake_coverage": read_coverage(args.fake_coverage_json),
+        "test_outcomes": {"Non-ROS": args.offline_outcome, "Fake Autoware": args.fake_outcome},
+        "matrix": [],
+        "comparisons": [],
+        "problems": problems,
+        "retained_reports": [
+            str(path) for path in sorted((args.results_dir / "driveguard_config_compare").rglob("*.md"))
+            if "run-evidence" not in path.relative_to(args.results_dir).parts
+        ],
+    }
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    for scenario in scenarios:
+        available = []
+        for variant in variants:
+            entry = latest.get((scenario, *variant))
+            report["matrix"].append(row_for(scenario, variant, entry))
+            if entry:
+                available.append((variant, entry[1]))
+        for (a_variant, a), (b_variant, b) in combinations(available, 2):
+            try:
+                comparison = build_comparison(a, b)
+            except ComparisonError as error:
+                problems.append(f"{scenario}, {a_variant} vs {b_variant}: {error}")
+                continue
+            stem = f"scorecard-{len(report['comparisons']) + 1:02d}"
+            (args.output_dir / f"{stem}.md").write_text(render_markdown(comparison), encoding="utf-8")
+            report["comparisons"].append(comparison | {
+                "scenario": scenario,
+                "variants": [f"{name} ({commit[:12]})" for name, commit in (a_variant, b_variant)],
+                "scorecard": f"{stem}.md",
+            })
+    if not latest:
+        problems.append("No usable simulation results were found.")
+    (args.output_dir / "baseline.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (args.output_dir / "baseline.md").write_text(render_summary(report), encoding="utf-8")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

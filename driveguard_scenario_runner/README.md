@@ -8,11 +8,17 @@ stack = writing a new adapter.
 
 ## build
 
-Inside the existing driveguard-env container as `dev`, place the `driveguard` repository
-under `~/driveguard_ws/src/`. The package is then at
-`~/driveguard_ws/src/driveguard/driveguard_scenario_runner/`. Build from the workspace root:
+Copy the repository to `~/driveguard_ws/src/driveguard` in the existing
+`driveguard-env` container. After the copy, open a shell **inside the container**
+as `dev` and run the build from **`~/driveguard_ws`**, the colcon workspace root:
 
-    cd ~/driveguard_ws && colcon build --packages-select driveguard_scenario_runner
+```bash
+cd "$HOME/driveguard_ws"
+source /opt/ros/humble/setup.bash
+source "$HOME/autoware/install/setup.bash"
+colcon build --packages-select driveguard_scenario_runner
+source install/setup.bash
+```
 
 This creates `~/driveguard_ws/install/setup.bash`. The `install` directory belongs
 to the workspace, not inside `src/driveguard/`.
@@ -164,51 +170,26 @@ The GNSS relay subscribes with sensor-data QoS and publishes its injected output
 
 Adding another target requires its topic names and ROS type, appropriate QoS and queue sizing, a relay mapping, stack-side remapping, wiring checks, and tests. The underlying delay policy works with opaque messages, but the ROS adapter and the consuming stack must explicitly support the target. A delay tests only the selected path; publishers or subscribers that bypass it are not delayed, and the graph check rejects known bypasses.
 
-### Configure Autoware for GNSS faults
+### Configure Autoware for sensor faults
 
-The fake-stack tests already subscribe to the injected GNSS topic, so they do not apply or validate this patch. For a real Autoware launch, the pinned configuration needs a stack-side remap. The patch below changes the pose initializer's GNSS input to use `DRIVEGUARD_GNSS_INPUT`, defaulting to the original topic when that variable is unset. It targets `autoware_launch` commit `f942598d44b5769353167c76b784323d5c14c8c7`.
+Inside the GPU container, run `bash ci/setup_env.sh` from the DriveGuard
+checkout. Setup checks the GNSS and LiDAR remaps in the built `~/autoware`
+workspace and repairs whichever is missing. Set `DRIVEGUARD_AUTOWARE_WS` to
+select another workspace. The two repairs rebuild `tier4_localization_launch`
+and `common_sensor_launch`, respectively.
 
-From inside the GPU container, with the DriveGuard checkout at `~/driveguard_ws/src/driveguard` and Autoware sources at `~/autoware/src/launcher/autoware_launch`, run the no-Git script:
-
-```bash
-python3 "$HOME/driveguard_ws/src/driveguard/integration/apply_gnss_patch.py"
-```
-
-The script is safe to rerun and refuses to change an unexpected or ambiguous launch file. For a different source location, pass `--autoware-launch-repo /path/to/autoware_launch`. It changes the source file only; rebuild and check the installed file as described below.
-
-Alternatively, if Git is available, apply the equivalent patch file:
+For a read-only check or to run only the Autoware setup step, use:
 
 ```bash
-patch_file="$HOME/driveguard_ws/src/driveguard/integration/patches/autoware-gnss-input.patch"
-autoware_launch_repo="$HOME/autoware/src/launcher/autoware_launch"
-
-git -C "$autoware_launch_repo" rev-parse HEAD
-if git -C "$autoware_launch_repo" apply --reverse --check "$patch_file"; then
-  echo "GNSS patch is already applied"
-elif git -C "$autoware_launch_repo" apply --check "$patch_file"; then
-  git -C "$autoware_launch_repo" apply "$patch_file"
-else
-  echo "Patch does not match this Autoware checkout; inspect its version and local changes" >&2
-  false
-fi
+python3 -m integration.setup_autoware_faults --check
+python3 -m integration.setup_autoware_faults
 ```
 
-A failed reverse check before a successful forward check is expected when the patch has not yet been applied. If neither check succeeds, stop and inspect the checkout rather than forcing the patch. This modifies the local Autoware source; `colcon build` does not apply patches itself. The patch file must exist in the copied DriveGuard checkout.
-
-Rebuild the affected launch package and verify the **installed** launch file used at runtime:
-
-```bash
-source /opt/ros/humble/setup.bash
-source "$HOME/autoware/install/setup.bash"
-cd "$HOME/autoware"
-colcon build --symlink-install --packages-select tier4_localization_launch
-source install/setup.bash
-
-grep -F '$(env DRIVEGUARD_GNSS_INPUT' \
-  "$HOME/autoware/install/tier4_localization_launch/share/tier4_localization_launch/launch/pose_twist_estimator/pose_twist_estimator.launch.xml"
-```
-
-If the Autoware workspace uses `--merge-install`, the installed file is under `install/share/tier4_localization_launch/launch/pose_twist_estimator/` instead. A successful `grep` prints the patched line; if it does not, check the build output and installation layout before running a fault scenario. Source the rebuilt Autoware environment in any new shell. Recreating the Autoware source checkout or container can remove the patch; reapply it and rebuild as needed.
+The canonical patch files live under
+`driveguard-env/patches/launcher/autoware_launch/` as
+`0002-driveguard-lidar-input.patch` and `0003-driveguard-gnss-input.patch`.
+DriveGuard's setup can repair existing Pods using their local launch sources.
+Fake-stack tests already subscribe to the injected topics.
 
 In runner launch mode, GNSS fault scenarios set `DRIVEGUARD_GNSS_INPUT` to `/sensing/gnss/pose_with_covariance_driveguard` for the Autoware process. In attach mode, set the equivalent mapping before starting Autoware. The runner's graph checks reject missing or bypassing consumers, but they cannot prove that a consumer uses GNSS continuously. The pinned default maps this stream to pose initialization, so a post-engage GNSS outage may not affect driving. Other GNSS consumers must also be remapped. Validate the real ROS graph and scenario behavior in the target environment. LiDAR delay uses the existing LiDAR input patch instead.
 

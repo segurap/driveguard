@@ -19,7 +19,7 @@ This design establishes an efficient, reproducible test and continuous-integrati
 
 > [!IMPORTANT]
 > **GitHub Actions cannot run GPU-enabled simulation tests** due to runner hardware and cost constraints.<br>
-> GPU-enabled tests against AWSIM and the selected autonomy stack **must be run by the developer** (locally or on a Cloud GPU). The developer commits the relevant results and logs with the PR and includes a short summary in its description. CI runs code quality checks and automated checks of submitted results and logs. Reviewers assess the scenario outcome and investigate flagged issues. The honor system applies to whether the submitted evidence came from the reported simulation run. No commit-hash or tree-hash comparison is required.
+> GPU-enabled tests against AWSIM and the selected autonomy stack **must be run by the developer** (locally or on a Cloud GPU). The developer commits the relevant results and logs with the PR and includes a short summary in its description. CI runs code quality checks and automated checks of submitted results and logs. Reviewers assess the scenario outcome and investigate flagged issues. CI checks that each scenario has a passing latest run. For changes to simulation files, CI requires new launch-mode evidence and checks that each newly submitted run started on or after the PR opening date in UTC. The reviewer still evaluates whether the submitted artifacts represent the reported run.
 
 ---
 
@@ -56,11 +56,19 @@ flowchart TD
 
 ## 3. Developer GPU Execution & Submitted Evidence (Outcome 1 & 4)
 
-Developers execute simulation tests using a reproducible runner command backed by the selected stack's pinned environment profile. The initial profile uses an OCI container with Ubuntu, ROS 2 Humble, CUDA/TensorRT, AWSIM, and Autoware. The proposed wrapper command for this baseline is:
+Developers execute simulation tests using a reproducible runner command backed by the selected stack's pinned environment profile. The initial profile uses an OCI container with Ubuntu, ROS 2 Humble, CUDA/TensorRT, AWSIM, and Autoware. From the repository root on the prepared GPU host, use the full suite for PR evidence:
 
 ```bash
-./scripts/run_simulation.sh --scenario scenarios/smoke.yaml --headless
+# Full suite for PR submission
+./ci/run_autoware.sh --all
+
+# Shinjuku baseline only, for a smoke check
+./ci/run_autoware.sh --scenario driveguard_scenario_runner/scenarios/shinjuku_spawn_to_lanelet136.yaml
 ```
+
+For a manual Fake Autoware run, use `./ci/run_fake.sh` from the repository
+root. The pytest cases define their own scenarios and write their output to
+temporary directories. Use the test exit status as the result of that check.
 
 ### Submitted Evidence Directory Structure
 
@@ -93,7 +101,7 @@ timestamp=$(date -u '+%Y%m%dT%H%M%SZ')
 
 The timestamp comes from the host's wall clock, not simulation time. Form the run ID as `<timestamp>_<scenario>` and use that same ID in the directory and `result.json`. If that directory already exists, stop with an explicit error rather than overwriting a previous run. This UTC format is a proposed change to the current runner's local-time directory naming.
 
-Commit the relevant run directory with the PR. Include `readiness.json` when the preflight reporter generates it; it is optional for PR evidence submission. When using `--attach`, include available process logs and note any missing logs in the summary. Large rosbags and videos can remain outside Git and be linked when useful. No additional manifest or hash file is required for this submission format.
+Commit the relevant run directory with the PR. Include `readiness.json` when the preflight reporter generates it; it is optional for PR evidence submission. Attach-mode artifacts may accompany the PR as supplemental evidence. Required fresh runs use launch mode and include both process logs. Large rosbags and videos can remain outside Git and be linked when useful. No additional manifest or hash file is required for this submission format.
 
 ### PR Summary
 
@@ -157,15 +165,15 @@ flowchart TD
 
 ### Automated Results and Log Checks
 
-The proposed CI evidence checker inspects the run directory identified in the PR summary. It checks that required results and logs exist and are non-empty, validates the `result.json` schema, and checks agreement between the scenario, run ID, stack, and configuration wherever those values are recorded. If `readiness.json` is present, inspect it for inconsistencies; its absence is allowed.
+The CI evidence checker discovers the latest run for each checked-in scenario in the top-level results and comparison evidence directories. It checks that required results and logs exist and are non-empty, validates the `result.json` schema, and checks agreement between the scenario, run ID, stack, and configuration wherever those values are recorded. If `readiness.json` is present, inspect it for inconsistencies; its absence is allowed.
 
-Scan logs for known launch failures, crashes, missing dependencies, and indications that a run did not complete despite a reported pass. Use rules appropriate to the selected stack and scenario: a fault-injection test may intentionally produce diagnostic errors, so an `ERROR` line alone must not fail the check. Attach-mode requirements must account for available process logs and the limitations documented in the summary.
+Scan logs for known launch failures, crashes, missing dependencies, and indications that a run did not complete despite a reported pass. Use rules appropriate to the selected stack and scenario: a fault-injection test may intentionally produce diagnostic errors, so an `ERROR` line alone must not fail the check. The verifier requires a passing verdict and non-empty AWSIM and Autoware logs for each latest run.
 
 Report definite structural failures, such as malformed results or missing required files, as CI errors. Report potentially unexpected log output or outcome inconsistencies as findings for reviewer investigation, with file and line references. Keep the evidence-check result distinct from the scenario's recorded verdict.
 
 ### Reviewer Evidence Check
 
-The developer is responsible for running the submitted code and reporting its outcome honestly. Reviewers use the summary block to locate the committed run directory, identify the stack and configuration, inspect `result.json` and the scenario, and read the simulator and selected stack's logs. Missing logs or limitations should be explained in the summary. A new change that affects simulation behavior should be accompanied by a fresh run.
+The developer is responsible for running the submitted code and reporting its outcome honestly. Reviewers use the summary block to locate the committed run directory, identify the stack and configuration, inspect `result.json` and the scenario, and read the simulator and selected stack's logs. Missing logs or limitations should be explained in the summary. A change to simulation files requires new passing launch-mode evidence for every checked-in scenario.
 
 CI reports code quality results and automated evidence findings; the reviewer assesses the simulation outcome, investigates flagged issues, and reviews the supporting logs. Committed logs and results are self-reported evidence and do not certify that a simulation ran.
 

@@ -13,7 +13,7 @@ export NUMEXPR_NUM_THREADS=4
 
 source /opt/ros/humble/setup.bash
 source "$HOME/autoware/install/setup.bash"
-workspace="$HOME/driveguard_ws"
+workspace="${DRIVEGUARD_WS:-$HOME/driveguard_ws}"
 if [ ! -f "$workspace/install/setup.bash" ]; then
     (cd "$workspace" && colcon build --packages-select driveguard_scenario_runner)
 fi

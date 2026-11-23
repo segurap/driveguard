@@ -1,6 +1,7 @@
 """Check recorder timing without requiring ROS, OpenCV, or a GPU."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -10,9 +11,12 @@ from unittest.mock import MagicMock, patch
 
 class CameraTimingTests(unittest.TestCase):
     def test_only_written_frames_receive_media_indices(self):
-        recorder = Path(__file__).resolve().parents[3] / 'driveguard-env/scripts/record_ros_camera.py'
+        workspace = os.environ.get('DRIVEGUARD_ENV_DIR')
+        if not workspace:
+            self.skipTest('Set DRIVEGUARD_ENV_DIR to a checkout with frame timing support')
+        recorder = Path(workspace) / 'scripts/record_ros_camera.py'
         if not recorder.is_file():
-            self.skipTest('Sibling driveguard-env recorder not available')
+            self.fail(f'Recorder fixture missing: {recorder}')
         class Node:
             def __init__(self, name): pass
             def create_subscription(self, *args): pass

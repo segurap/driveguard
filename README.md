@@ -14,37 +14,111 @@ For design and architecture specifications, refer to:
 
 ---
 
+## Quickstart
+
+### Build the scenario runner
+
+Copy the DriveGuard checkout into the prepared `driveguard-env` container at
+`~/driveguard_ws/src/driveguard`. After the copy, open a shell **inside the
+container** and run the commands below from **`~/driveguard_ws`**, the colcon
+workspace root. The checkout stays in `src/driveguard`.
+
+```bash
+cd "$HOME/driveguard_ws"
+source /opt/ros/humble/setup.bash
+source "$HOME/autoware/install/setup.bash"
+colcon build --packages-select driveguard_scenario_runner
+source install/setup.bash
+```
+
+Rebuild after changing the scenario runner package if you run it directly.
+For GPU PR evidence, `./ci/run_autoware.sh --all` builds the current checkout
+in a fresh workspace automatically. See the [scenario runner build and run
+instructions](driveguard_scenario_runner/README.md#build) for the container
+layout and launch options.
+
 ## Local Development (Non-GPU Mode)
 
 All code quality checks and unit tests run locally without requiring a GPU, AWSIM, or Autoware.
 
-### 1. Setup Local Environment with `uv`
-We use **[`uv`](https://github.com/astral-sh/uv)** to keep all dependencies local in `.venv`:
+### 1. Set up the local Python environment
+
+The setup script creates `.venv` and installs development dependencies. On a ROS
+2 Humble host such as the RunPod container, run `bash ci/setup_env.sh` so the venv
+uses Humble's system Python and can import installed system packages such as
+NumPy. On other hosts, the script uses `uv` when available and falls back to
+`python3 -m venv` and pip.
 
 ```bash
-# Automated setup (creates .venv and installs dependencies):
-./ci/setup_env.sh
+# Automated setup (restores CI script permissions, then creates .venv):
+bash ci/setup_env.sh
 
-# Or manually:
+# Or manually on a non-ROS host:
 uv venv && source .venv/bin/activate && uv pip install -r requirements-dev.txt
 ```
 *(Standard fallback: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt`)*
 
 The `ci/` runners automatically detect and use `.venv`.
+Setup installs development tools without inheriting the ROS overlay's Python
+package path. During tests, the runners source ROS for the message imports and
+disable automatic loading of unrelated pytest plugins.
+
+#### RunPod fault patches
+
+The `driveguard-env` directory is a **sibling of `driveguard_ws`** in the
+container's home directory. The fault patch files are maintained in
+[driveguard-env](https://github.com/segurap/driveguard-env).
+
+```text
+/home/dev/
+├── driveguard-env/                  # Environment files and build-time patches
+│   └── patches/launcher/autoware_launch/
+│       ├── 0002-driveguard-lidar-input.patch
+│       └── 0003-driveguard-gnss-input.patch
+├── autoware/                       # Autoware source and installed packages
+└── driveguard_ws/
+    └── src/
+        └── driveguard/              # DriveGuard checkout and CI setup
+```
+
+If transferring the patch files themselves, copy them to
+`$HOME/driveguard-env/patches/launcher/autoware_launch/` inside the container.
+For an already built RunPod image, you can repair the installed remaps using
+only the updated DriveGuard checkout. Copying patch files into the environment
+directory records the patch files there. Applying them to a built workspace
+also requires updating its launch source and rebuilding the affected packages.
+
+With AWSIM and Autoware stopped, run:
+
+```bash
+cd "$HOME/driveguard_ws/src/driveguard"
+bash ci/setup_env.sh
+python3 -m integration.setup_autoware_faults --check
+```
+
+For another built Autoware workspace, set `DRIVEGUARD_AUTOWARE_WS` for setup and
+pass its path to `--workspace` for the check.
 
 ### 2. Running Local Quality Checks
-Run all quality gates before committing:
+Run local quality gates before committing:
 
 ```bash
 ./ci/run_ci.sh
 ```
 
+Use `./ci/run_ci.sh --all` on a ROS 2 host to run the ROS and non-ROS Python
+tests. It needs the Autoware message packages and FFmpeg (including `ffprobe`).
+When PowerShell is available, it also runs the Windows recording wrapper test.
+Hosted PR CI requires that test. The camera timing test also needs `DRIVEGUARD_ENV_DIR` set to a checkout of
+`driveguard-env` with frame timing support.
+
 ### 3. One-Line Fake Stack Test Execution
-Run the complete fake-stack test suite in a single command (halts at the first failure):
+Run the complete Fake Autoware suite from the repository root. Its pytest cases use inline scenarios and temporary output directories. PR evidence in `results/` comes from the GPU suite below.
 
 ```bash
 ./ci/run_fake.sh
 ```
+
 *Note: If running on a host without ROS 2 (e.g. macOS), this command automatically invokes Docker with `public.ecr.aws/n7n3k6p6/driveguard-env:vnc-latest` to run the scenarios in a containerized environment.*
 
 ---
@@ -52,30 +126,68 @@ Run the complete fake-stack test suite in a single command (halts at the first f
 ## Check-In & PR Workflow
 
 All PRs must pass automated quality gates in GitHub Actions:
-* **Fast PR Quality Gates** ([`.github/workflows/pr-quality.yml`](.github/workflows/pr-quality.yml)): Runs in ~10 seconds on a standard runner (linting, build metadata check, unit tests, and evidence verification).
+* **Fast PR Quality Gates** ([`.github/workflows/pr-quality.yml`](.github/workflows/pr-quality.yml)): Runs linting, the build metadata check, non-ROS tests including recording and comparison tests, and evidence verification.
 * **ROS 2 Fake Stack Tests** ([`.github/workflows/fake-stack.yml`](.github/workflows/fake-stack.yml)): Runs end-to-end Fake Autoware scenarios in a ROS 2 Humble core container with pinned Autoware message packages.
 
 ### Automated Evidence Generation (Autoware Mode)
-Because GitHub Actions runners have no GPUs, PRs affecting driving, routing, or fault logic must include simulation evidence executed by the developer on a local or Cloud GPU.
+CI requires the newest recorded run for each scenario to pass. It checks
+`results/` and the committed configuration-comparison run archive. A PR that
+changes the runner, scenarios, launch script, package configuration, or stack
+integration must add fresh launch-mode evidence for every scenario. The
+recorded run start date must be on or after the PR opening date, using UTC
+for both dates. Each run must record the DriveGuard and Autoware revisions and
+include non-empty AWSIM and Autoware logs.
 
-To run scenarios, validate results, and stop at the first failure:
+Run the suite from a committed checkout on a GPU host with AWSIM, Autoware,
+and the full test dependencies installed. Launch mode checks for an NVIDIA GPU,
+a working X display (`$DISPLAY` or `:0`), and a free simulator before starting.
+The CI runner and recorder share a per-user lock.
 
 ```bash
-# Run baseline scenario (stops immediately if it fails):
-./ci/run_autoware.sh
-
-# Or run all baseline & fault scenarios in sequence (halts on first error):
+# Run the full automated suite, then the baseline and every fault scenario.
 ./ci/run_autoware.sh --all
 
-# Or run a specific scenario:
+# Select an individual scenario after the same automated tests.
 ./ci/run_autoware.sh --scenario driveguard_scenario_runner/scenarios/shinjuku_gnss_loss.yaml
 ```
 
-**What this automates:**
-1. Executes scenario(s) via `driveguard_scenario_runner/run.sh`.
-2. **Stops immediately at the first failure** (non-zero exit code or non-pass verdict) to avoid wasting GPU compute time.
-3. Automatically validates the generated run directory in `results/` using `verify_pr_evidence.py`.
-4. Prints the formatted Markdown summary block ready to copy and paste into your PR description!
+The GPU runner builds the current checkout in an isolated workspace, stops at
+the first failure, and saves the generated evidence under `results/`. Open a
+run's `ci-status.json` for the runner exit code and evidence-check status. For an
+off-machine run, copy each complete run directory back into your checkout's
+`results/`. Run `./ci/verify_evidence.sh --latest`, then commit the new run
+directories and use the runner's evidence summary in the PR. The **Shinjuku baseline drive** uses
+`shinjuku_spawn_to_lanelet136` as its scenario ID because the route ends on
+map lanelet 136 after passing two traffic lights.
+
+For a selected diagnostic run, opt in to a 5 fps ROS camera MP4:
+
+```bash
+./ci/run_autoware.sh \
+  --scenario driveguard_scenario_runner/scenarios/shinjuku_lidar_dropout.yaml \
+  --record-camera /workspace/driveguard-recordings
+```
+
+The GPU host needs the ROS camera recorder and its ROS/OpenCV dependencies.
+Set `DRIVEGUARD_CAMERA_RECORDER` if the script is outside
+`$HOME/driveguard-env/scripts/record_ros_camera.py`. Keep media in a separate
+directory from the PR evidence. The recorder retains its status and logs there
+along with the MP4. For window video, ROS bags, or checksummed downloads, see the
+[recording guide](docs/driveguard_config_compare/recording-guide.md).
+
+### Nightly Autoware Baseline
+
+The [nightly workflow](.github/workflows/nightly-baseline.yml) runs at
+08:23 UTC and supports manual runs. It creates a fault matrix from the newest
+committed run for each recorded scenario and Autoware variant, including
+comparison evidence nested under `results/`. Missing cells and failing
+outcomes remain visible. The report shows the recorded time and source revision
+for retained evidence.
+
+The Actions summary shows the simulation matrix, combined Python statement
+and branch coverage, and coverage from the Fake Autoware suite alone. Download
+the `nightly-autoware-baseline` artifact for metrics, diagnostics, fault
+timing, seeds, evidence paths, per-file coverage, and A/B scorecards.
 
 ---
 

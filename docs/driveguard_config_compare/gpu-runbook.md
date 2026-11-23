@@ -80,17 +80,17 @@ colcon build --packages-select driveguard_scenario_runner
 source install/setup.bash
 ```
 
-Before a LiDAR test, check the **installed** launch file for the remap:
+Before a fault test, check the installed GNSS and LiDAR remaps from the
+DriveGuard checkout:
 
 ```bash
-find -L ~/autoware/install -name nebula_node_container.launch.py \
-  -exec grep -nH 'DRIVEGUARD_LIDAR_INPUT' {} \;
+python3 -m integration.setup_autoware_faults --check --workspace "$HOME/autoware"
 ```
 
-Do not launch a fault run without the patch. A required a manual source edit in
-this session; the installed file linked to that source. Preserve a backup and
-record such edits separately from the image tag or patch-file inventory. See
-[operator context](../../results/driveguard_config_compare/operator-notes.md).
+Run the command without `--check` to repair missing remaps, or use
+`bash ci/setup_env.sh` to include Python setup. For B, pass its installed
+workspace path. The selected historical A evidence required a manual source
+edit. See [operator context](../../results/driveguard_config_compare/operator-notes.md).
 
 ## 3. Run baseline and LiDAR on each configuration
 
