@@ -221,16 +221,22 @@ def check_equivalence(a, b) -> list:
     return findings
 
 
-def metric_rows(ra, rb) -> list:
+def metric_rows(ra, rb) -> tuple[list, list]:
     rows = []
+    unavailable = []
     for section, key, unit in METRIC_ROWS:
         va = (ra.get(section) or {}).get(key)
         vb = (rb.get(section) or {}).get(key)
         if va is None and vb is None:
+            if section == "metrics" or any(
+                (run.get("fault_score") or {}).get("max_time_to_stop_s") is not None
+                for run in (ra, rb)
+            ):
+                unavailable.append({"metric": key, "reason": "No value was recorded in either run."})
             continue
         delta = round(vb - va, 3) if isinstance(va, (int, float)) and isinstance(vb, (int, float)) else None
         rows.append({"metric": key, "unit": unit, "a": va, "b": vb, "b_minus_a": delta})
-    return rows
+    return rows, unavailable
 
 
 def build_comparison(a, b) -> dict:
@@ -240,6 +246,7 @@ def build_comparison(a, b) -> dict:
     valid = {side: not metadata_findings(run, side) and run['result'].get('verdict') in SCORED_VERDICTS
              for side, run in (('a', a), ('b', b))}
     both_valid = all(valid.values())
+    rows, unavailable = metric_rows(ra, rb) if comparable and both_valid else ([], [])
     return {
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "comparable": comparable,
@@ -255,7 +262,8 @@ def build_comparison(a, b) -> dict:
             for key, run, r in (("a", a, ra), ("b", b, rb))
         },
         "findings": findings,
-        "metrics": metric_rows(ra, rb) if comparable and both_valid else [],
+        "metrics": rows,
+        **({"unavailable_metrics": unavailable} if unavailable else {}),
         "caveats": [UNSEEDED_TRAFFIC_CAVEAT],
     }
 
@@ -319,8 +327,14 @@ def render_markdown(comparison) -> str:
             for m in comparison["metrics"]
         ]
         lines.append("")
+    elif comparison.get("unavailable_metrics"):
+        lines += ["## Metrics", "", "No metric values were recorded.", ""]
     else:
         lines += ["## Metrics", "", "No metric comparison: conditions are not comparable or a run is invalid.", ""]
+    if comparison.get("unavailable_metrics"):
+        lines += ["## Unavailable metrics", ""]
+        lines += [f"- `{item['metric']}` ({item['reason']})" for item in comparison["unavailable_metrics"]]
+        lines.append("")
     if comparison["findings"]:
         lines += ["## Findings", ""]
         lines += [f"- **{f['severity']}** `{f['field']}`: {f['message']} (A: {_format(f['a'])}, B: {_format(f['b'])})"

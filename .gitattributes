@@ -1,2 +1,4 @@
 # Preserve comparison evidence bytes so provenance hashes survive Git checkout.
 results/driveguard_config_compare/** -text
+results/20261122-155530_shinjuku_spawn_to_lanelet136/** -text whitespace=cr-at-eol
+results/20261122-155530_shinjuku_spawn_to_lanelet136/logs/** whitespace=-blank-at-eol,cr-at-eol

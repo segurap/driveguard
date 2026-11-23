@@ -25,6 +25,7 @@ setup(
         "console_scripts": [
             "run_scenario = driveguard_scenario_runner.runner:main",
             "compare_runs = driveguard_scenario_runner.compare:main",
+            "report_run = driveguard_scenario_runner.report:main",
         ],
     },
 )
