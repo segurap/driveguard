@@ -1,0 +1,80 @@
+name: Nightly Autoware Baseline
+
+on:
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Retained simulation evidence and Python coverage
+    runs-on: ubuntu-22.04
+    container:
+      image: ros:humble-ros-core
+    steps:
+      - name: Install Git for checkout
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install test dependencies
+        id: dependencies
+        run: bash ci/install_ros_test_dependencies.sh python3-coverage python3-zstandard ffmpeg
+
+      - name: Measure non-ROS test coverage
+        id: offline
+        env:
+          COVERAGE_FILE: .coverage.offline
+        run: ./ci/test.sh --unit-only --coverage
+
+      - name: Measure Fake Autoware coverage
+        id: fake
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        env:
+          COVERAGE_FILE: .coverage.fake
+        run: ./ci/test.sh --fake-stack-only --coverage
+
+      - name: Export coverage files
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        shell: bash
+        run: |
+          mkdir -p nightly-report
+          if [[ -f .coverage.fake ]]; then
+            COVERAGE_FILE=.coverage.fake python3 -m coverage json -o nightly-report/coverage-fake-stack.json
+          fi
+          if [[ -f .coverage.offline || -f .coverage.fake ]]; then
+            python3 -m coverage combine --keep
+            python3 -m coverage json -o nightly-report/coverage.json
+          fi
+
+      - name: Generate baseline and scorecards
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        shell: bash
+        env:
+          OFFLINE_OUTCOME: ${{ steps.offline.outcome }}
+          FAKE_OUTCOME: ${{ steps.fake.outcome }}
+        run: |
+          export PYTHONPATH="$GITHUB_WORKSPACE/driveguard_scenario_runner:$GITHUB_WORKSPACE"
+          result=0
+          python3 -m ci.nightly_baseline \
+            --commit "$GITHUB_SHA" --output-dir nightly-report \
+            --coverage-json nightly-report/coverage.json \
+            --fake-coverage-json nightly-report/coverage-fake-stack.json \
+            --offline-outcome "$OFFLINE_OUTCOME" --fake-outcome "$FAKE_OUTCOME" || result=$?
+          cat nightly-report/baseline.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+
+      - name: Upload baseline report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-autoware-baseline
+          path: nightly-report/
+          if-no-files-found: warn
+          retention-days: 30

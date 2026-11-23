@@ -10,8 +10,10 @@ Validates:
 """
 
 import argparse
+from datetime import datetime, timezone
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -231,6 +233,76 @@ def verify_run_directory(run_dir: Path, strict_timestamps: bool = False) -> tupl
     return errors, warnings, info
 
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SIMULATION_PATHS = (
+    "driveguard_scenario_runner/driveguard_scenario_runner/",
+    "driveguard_scenario_runner/scenarios/",
+    "driveguard_scenario_runner/run.sh",
+    "driveguard_scenario_runner/package.xml",
+    "driveguard_scenario_runner/setup.py",
+    "driveguard_scenario_runner/setup.cfg",
+    "integration/",
+)
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=REPO_ROOT, text=True).strip()
+
+
+def latest_scenario_runs(results_dir, scenarios_dir):
+    scenarios = [extract_scenario_name(path) for path in sorted(scenarios_dir.glob("*.yaml"))]
+    if not scenarios or "" in scenarios or len(scenarios) != len(set(scenarios)):
+        raise ValueError(f"Expected scenario YAML files with unique names in {scenarios_dir}")
+    candidates = {name: [] for name in scenarios}
+    comparison_runs = results_dir / "driveguard_config_compare" / "run-evidence"
+    for path in (*results_dir.glob("*"), *comparison_runs.glob("*/*/*")):
+        timestamp, _, scenario = path.name.partition("_")
+        if not path.is_dir() or scenario not in candidates:
+            continue
+        if UTC_TIMESTAMP_PATTERN.fullmatch(timestamp):
+            time = datetime.strptime(timestamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        elif RUNNER_TIMESTAMP_PATTERN.fullmatch(timestamp):
+            time = datetime.strptime(timestamp, "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc)
+        else:
+            continue
+        try:
+            result = json.loads((path / "result.json").read_text(encoding="utf-8"))
+            started_at = datetime.fromisoformat(result["started_at"])
+            if started_at.tzinfo is not None:
+                time = started_at
+        except (OSError, ValueError, TypeError, KeyError):
+            pass  # Keep incomplete runs eligible so a broken newest run fails validation.
+        candidates[scenario].append((time, path))
+    return {
+        name: max(runs)[1] if runs else None for name, runs in candidates.items()
+    }
+
+
+def fresh_evidence_errors(run_dir, info, added_results):
+    path = (run_dir / "result.json").relative_to(REPO_ROOT).as_posix()
+    if path not in added_results:
+        return ["Add a new passing run for this scenario to the PR."]
+    if info.get("mode") != "launch":
+        return ["Fresh PR evidence must use launch mode."]
+    result_path = run_dir / "result.json"
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    versions = result.get("versions")
+    if not isinstance(versions, dict):
+        return ["Fresh evidence must record the DriveGuard and Autoware Git revisions."]
+    autoware_revision = versions.get("autoware")
+    if not isinstance(autoware_revision, str) or not re.fullmatch(r"[0-9a-f]{7,40}", autoware_revision):
+        return ["Fresh evidence must record the Autoware Git revision."]
+    revision = versions.get("driveguard")
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{7,40}", revision):
+        return ["Fresh evidence must record the DriveGuard Git revision."]
+    ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", revision, "HEAD"], cwd=REPO_ROOT, capture_output=True
+    )
+    if ancestor.returncode != 0 or git("diff", "--name-only", revision, "HEAD", "--", *SIMULATION_PATHS):
+        return ["Run this scenario again at a committed revision matching the PR's simulation code."]
+    return []
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Verify submitted simulation evidence against DriveGuard quality gates."
@@ -252,10 +324,34 @@ def main():
         action="store_true",
         help="Enforce UTC timestamp format (YYYYMMDDTHHMMSSZ) strictly as an error",
     )
+    parser.add_argument("--latest", action="store_true", help="Require the newest result for every scenario to pass")
+    parser.add_argument("--pr-base", help="Require fresh evidence if simulation files differ from this base commit")
+    parser.add_argument("--scenarios-dir", type=Path, default=REPO_ROOT / "driveguard_scenario_runner/scenarios")
     args = parser.parse_args()
+    if args.run_dir and (args.latest or args.pr_base):
+        parser.error("--run-dir cannot be combined with --latest or --pr-base")
+
+    latest = args.latest or args.pr_base is not None
+    require_fresh = args.pr_base is not None and bool(
+        git("diff", "--name-only", args.pr_base, "HEAD", "--", *SIMULATION_PATHS)
+    )
+    added_results = set()
+    if require_fresh:
+        print("Simulation files changed. Requiring fresh launch evidence for every scenario.")
+        added_results = set(
+            git("diff", "--diff-filter=A", "--name-only", args.pr_base, "HEAD", "--", "results/").splitlines()
+        )
 
     target_dirs = []
-    if args.run_dir:
+    missing = []
+    if latest:
+        for name, run in latest_scenario_runs(args.results_dir, args.scenarios_dir).items():
+            if run is None:
+                missing.append(name)
+                print(f"Missing simulation evidence for {name}.")
+            else:
+                target_dirs.append(run)
+    elif args.run_dir:
         target_dirs.append(args.run_dir)
     elif args.results_dir.is_dir():
         for path in sorted(args.results_dir.iterdir()):
@@ -269,11 +365,11 @@ def main():
 
     if not target_dirs:
         print(f"No run directories found to verify in '{args.results_dir}'.")
-        return 0
+        return 1 if missing else 0
 
     print(f"Found {len(target_dirs)} simulation run(s) to verify.\n" + "=" * 60)
 
-    total_errors = 0
+    total_errors = len(missing)
     total_warnings = 0
 
     for run_dir in target_dirs:
@@ -281,6 +377,19 @@ def main():
         errors, warnings, info = verify_run_directory(
             run_dir, strict_timestamps=args.strict_timestamps
         )
+
+        if latest:
+            expected = run_dir.name.partition("_")[2]
+            if info.get("scenario") != expected:
+                errors.append(f"Expected evidence for scenario {expected}.")
+            if info.get("verdict") not in ("pass", "PASSED"):
+                errors.append("The latest run must have a passing verdict.")
+            for name in ("autoware.log", "awsim.log"):
+                log = run_dir / "logs" / name
+                if not log.is_file() or log.stat().st_size == 0:
+                    errors.append(f"Passing evidence requires a non-empty {name}.")
+        if require_fresh and not errors:
+            errors.extend(fresh_evidence_errors(run_dir, info, added_results))
 
         print(f"  Scenario: {info.get('scenario', 'UNKNOWN')}")
         print(f"  Verdict:  {info.get('verdict', 'UNKNOWN')}")

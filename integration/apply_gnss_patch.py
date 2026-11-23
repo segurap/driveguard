@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Configure the pinned Autoware pose initializer for DriveGuard GNSS faults.
 
-This performs the same one-line change as patches/autoware-gnss-input.patch,
-without requiring Git. Rebuild tier4_localization_launch after applying it.
+This applies the GNSS remap from driveguard-env without requiring Git.
+Rebuild tier4_localization_launch after applying it.
 """
 
 import argparse
@@ -21,6 +21,13 @@ PATCHED = (
 )
 
 
+def patched_content(content):
+    original_count, patched_count = content.count(ORIGINAL), content.count(PATCHED)
+    if (original_count, patched_count) not in ((1, 0), (0, 1)):
+        raise ValueError("Expected exactly one unmodified or patched GNSS setting")
+    return content.replace(ORIGINAL, PATCHED, 1)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -32,16 +39,15 @@ def main(argv=None):
     path = args.autoware_launch_repo / RELATIVE_LAUNCH
     try:
         content = path.read_bytes()
-        original_count, patched_count = content.count(ORIGINAL), content.count(PATCHED)
-        if original_count == 0 and patched_count == 1:
+        updated = patched_content(content)
+        if updated == content:
             print(f"Already configured: {path}")
-        elif original_count == 1 and patched_count == 0:
-            path.write_bytes(content.replace(ORIGINAL, PATCHED, 1))
-            print(f"Updated: {path}")
         else:
-            print(f"Expected exactly one unmodified or patched GNSS setting in {path}; no changes made.",
-                  file=sys.stderr)
-            return 1
+            path.write_bytes(updated)
+            print(f"Updated: {path}")
+    except ValueError as exc:
+        print(f"{exc} in {path}; no changes made.", file=sys.stderr)
+        return 1
     except OSError as exc:
         print(f"Could not update {path}: {exc}", file=sys.stderr)
         return 1

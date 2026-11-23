@@ -6,8 +6,9 @@
 
 <!--
 Required for PRs affecting simulation behavior or autonomy logic.
-Run the simulation locally or on Cloud GPU, commit the run directory under results/,
-and fill out this block according to DriveGuard CI Design Section 3:
+Run ./ci/run_autoware.sh from a committed checkout on a GPU host. Commit the new
+passing launch-mode run directory for each scenario under results/, and fill
+out the evidence block for each run:
 -->
 
 ```text

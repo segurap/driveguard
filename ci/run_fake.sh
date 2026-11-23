@@ -35,12 +35,7 @@ echo ""
 # Check if ROS 2 and Autoware messages are available in current environment
 if python3 -c "import rclpy, autoware_adapi_v1_msgs" >/dev/null 2>&1; then
     echo "-> Running fake-stack tests natively in current ROS 2 environment..."
-    export PYTHONPATH="$REPO_ROOT/driveguard_scenario_runner:$REPO_ROOT/driveguard_scenario_runner/test:$PYTHONPATH"
-
-    pytest "$REPO_ROOT/driveguard_scenario_runner/test/test_runner_fake_stack.py" \
-           "$REPO_ROOT/driveguard_scenario_runner/test/test_faults.py" \
-           "$REPO_ROOT/driveguard_scenario_runner/test/test_scheduled_relay_unit.py" \
-           -v -x "$@"
+    "$SCRIPT_DIR/test.sh" --fake-stack-only -- -x "$@"
 
     echo ""
     echo "✅ All fake-stack scenarios passed successfully!"
@@ -56,7 +51,7 @@ if command -v docker >/dev/null 2>&1; then
         -v "$REPO_ROOT":/workspace \
         -w /workspace \
         public.ecr.aws/n7n3k6p6/driveguard-env:vnc-latest \
-        bash -c "source /opt/ros/humble/setup.bash && source /home/dev/autoware/install/setup.bash 2>/dev/null && pytest driveguard_scenario_runner/test/test_runner_fake_stack.py driveguard_scenario_runner/test/test_faults.py driveguard_scenario_runner/test/test_scheduled_relay_unit.py -v -x $*"
+        bash -c 'DRIVEGUARD_SKIP_VENV=1 exec ./ci/test.sh --fake-stack-only -- -x "$@"' fake-stack "$@"
 
     echo ""
     echo "✅ All containerized fake-stack scenarios passed successfully!"
