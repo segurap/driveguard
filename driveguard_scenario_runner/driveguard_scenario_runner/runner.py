@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import shutil
 import signal
 import subprocess
@@ -13,7 +14,8 @@ from pathlib import Path
 import rclpy
 from rclpy.executors import MultiThreadedExecutor
 
-from .adapter import AdapterError, RouteStatus
+from .adapter import AdapterError, RouteStatus, StopInterfaceUnavailable
+from .abort import service_name
 from .autoware_adapter import DEFAULT_AUTOWARE_DIR, AutowareAdapter
 from .awsim import Awsim, SimulatorError
 from .faults import GNSS_INJECTED_TOPIC, LIDAR_INJECTED_NAME, FaultError, LidarDropout, ScheduledRelay
@@ -126,6 +128,27 @@ def score_fault_run(result, scenario, dropout, monitor, drive_verdict):
         result["reason"] = None
 
 
+def observe_abort_stop(sim, scenario, timeout_s):
+    sample = sim.speed_sample()
+    last_stamp = sample[0] if sample else float("-inf")
+    slow_since = None
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        sample = sim.speed_sample()
+        if sample and sample[0] > last_stamp:
+            stamp, speed = sample
+            last_stamp = stamp
+            if speed < scenario.stuck_speed_mps:
+                if slow_since is None:
+                    slow_since = stamp
+                if stamp - slow_since >= scenario.stopped_hold_s:
+                    return "stopped"
+            else:
+                slow_since = None
+        time.sleep(1.0 / MONITOR_HZ)
+    return "timed_out"
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("scenario", type=Path, help="scenario YAML file")
@@ -136,12 +159,19 @@ def parse_args(argv):
         "--pins", type=Path, default=DEFAULT_PINS, help=f"pins file to record (default: {DEFAULT_PINS})"
     )
     parser.add_argument("--awsim-timeout", type=float, default=180.0, help="seconds to wait for AWSIM's scene")
+    parser.add_argument("--abort-stop-timeout", type=float, default=10.0,
+                        help="wall-clock seconds to observe a stop after acknowledgment")
+    parser.add_argument("--enable-abort-service", action="store_true",
+                        help="accept run-scoped abort requests on the simulation ROS graph")
     parser.add_argument(
         "--stack-config", default=DEFAULT_STACK_CONFIG,
         help=f"stack configuration profile name or YAML path (default: {DEFAULT_STACK_CONFIG}; "
              f"available: {', '.join(available_configs()) or 'none'})",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if not math.isfinite(args.abort_stop_timeout) or args.abort_stop_timeout <= 0:
+        parser.error("--abort-stop-timeout must be finite and positive")
+    return args
 
 
 def main(argv=None):
@@ -198,9 +228,9 @@ def main(argv=None):
     def on_signal(signum, _frame):
         raise KeyboardInterrupt(f"signal {signum}")
 
-    signal.signal(signal.SIGTERM, on_signal)
-
     rclpy.init()
+    previous_sigint = signal.signal(signal.SIGINT, on_signal)
+    previous_sigterm = signal.signal(signal.SIGTERM, on_signal)
     node = rclpy.create_node("driveguard_scenario_runner")
     executor = MultiThreadedExecutor()
     executor.add_node(node)
@@ -224,6 +254,8 @@ def main(argv=None):
     stack = AutowareAdapter(node, logs, launch=not args.attach, rviz=args.rviz,
                             lidar_input=lidar_input, gnss_input=gnss_input, stack_config=stack_cfg)
     monitor = None
+    engagement_requested = False
+    abort_service = None
     t0 = time.monotonic()
 
     try:
@@ -250,6 +282,7 @@ def main(argv=None):
             log("Traffic-light output ready")
 
         start_ego = sim.ego_state()
+        engagement_requested = True
         stack.engage(timeout_s=60.0)
         log("Engaged, driving")
         if dropout:
@@ -263,7 +296,20 @@ def main(argv=None):
         fault_started = False
         fault_ended = False
         next_wiring_check = time.monotonic() + 1.0
+        abort_requested = threading.Event()
+        if args.enable_abort_service:
+            from std_srvs.srv import Trigger
+
+            def request_operator_abort(_request, response):
+                abort_requested.set()
+                response.success = True
+                response.message = f"Abort queued for {run_id}. Check result.json for the outcome."
+                return response
+
+            abort_service = node.create_service(Trigger, service_name(run_id), request_operator_abort)
         while verdict is None:
+            if abort_requested.is_set():
+                raise KeyboardInterrupt("abort_run request")
             verdict = monitor.update(time.monotonic(), stack.route_status(), sim.ego_state())
             if dropout:
                 if isinstance(dropout, ScheduledRelay) and time.monotonic() >= next_wiring_check:
@@ -277,6 +323,10 @@ def main(argv=None):
                     log(f"{dropout.fault.type} ended")
                     fault_ended = True
             time.sleep(1.0 / MONITOR_HZ)
+        if abort_service is not None:
+            node.destroy_service(abort_service)
+        if abort_requested.is_set():
+            raise KeyboardInterrupt("abort_run request")
         result["verdict"] = verdict.value
         if verdict != Verdict.PASS:
             result["reason"] = verdict.value
@@ -289,9 +339,37 @@ def main(argv=None):
         result["reason"] = str(e)
         log(f"ERROR: {e}")
     except KeyboardInterrupt as e:
+        if abort_service is not None:
+            node.destroy_service(abort_service)
+            abort_service = None
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         result["verdict"] = Verdict.ABORTED.value
         result["reason"] = f"interrupted ({e or 'Ctrl+C'})"
         log("Interrupted")
+        abort = result["abort"] = {"requested_at": datetime.now().astimezone().isoformat(),
+                                   "outcome": "not_engaged"}
+        if not engagement_requested:
+            abort["reason"] = "No active drive to abort. Engagement was not requested."
+            log(abort["reason"])
+        if dropout:
+            try:
+                dropout.deactivate()
+            except Exception as exc:
+                abort["fault_deactivation_error"] = str(exc)
+        if engagement_requested:
+            abort["stop_requested_at"] = datetime.now().astimezone().isoformat()
+            try:
+                stack.request_stop(timeout_s=args.abort_stop_timeout)
+            except StopInterfaceUnavailable as exc:
+                abort.update(outcome="interface_unavailable", reason=str(exc))
+            except Exception as exc:
+                abort.update(outcome="stop_request_failed", reason=str(exc))
+            else:
+                abort.update(outcome=observe_abort_stop(sim, scenario, args.abort_stop_timeout),
+                             speed_threshold_mps=scenario.stuck_speed_mps,
+                             hold_s=scenario.stopped_hold_s,
+                             timeout_s=args.abort_stop_timeout)
     except Exception as e:
         result["verdict"] = Verdict.ERROR.value
         result["reason"] = f"{type(e).__name__}: {e}"
@@ -329,6 +407,8 @@ def main(argv=None):
         sim.stop()
         node.destroy_node()
         rclpy.try_shutdown()
+        signal.signal(signal.SIGINT, previous_sigint)
+        signal.signal(signal.SIGTERM, previous_sigterm)
 
     log(f"Verdict: {result['verdict'].upper()}" + (f" ({result['reason']})" if result["reason"] else ""))
     log(f"Result: {run_dir / 'result.json'}")

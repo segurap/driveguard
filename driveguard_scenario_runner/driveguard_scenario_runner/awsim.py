@@ -85,6 +85,12 @@ class Awsim:
         velocity = self._velocity
         return None if velocity is None else _seconds(velocity.header.stamp)
 
+    def speed_sample(self):
+        velocity = self._velocity
+        if velocity is None:
+            return None
+        return _seconds(velocity.header.stamp), abs(velocity.longitudinal_velocity)
+
     def ego_state(self) -> Optional[EgoState]:
         """The simulator's own view of the ego vehicle, None until both topics have arrived.
 
