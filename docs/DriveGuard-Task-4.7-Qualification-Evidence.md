@@ -10,7 +10,7 @@
 
 | Pending check | Evidence or decision needed | Proposed owner role |
 |---|---|---|
-| UC-02 live execution | The saved fault runs come from earlier revisions. Collect a pinned candidate fault run if claiming live fault behavior for this revision. | Scenario runner and fault integration |
+| PR #11 fresh evidence | Four fresh passing launch runs on `499c924` are linked under [What passed](#what-passed). Hosted freshness validation and reviewer approval are pending. | Scenario runner and fault integration |
 | NFR-002 launch changes | Review the documented manual LiDAR launch edit on profile A and the packaged remap on B against the source-change criterion. Record which launch changes are acceptable for qualification. [Operator notes](../results/driveguard_config_compare/operator-notes.md) | Simulation environment and fault integration |
 | NFR-003 independent evaluation | Establish an independent arrival or collision observation if required for sign-off. The current measurements and their dependencies are listed in the criteria assessment below. | Evaluation and simulator integration |
 | NFR-004 repeatability and NFR-007 traceability | Confirm the pinned AWSIM environment exposes a controllable traffic seed. If it does, record the seed and environment pins for five matched runs and compare the verdicts and metrics. Keep repeatability open if seed control cannot be established. | Simulation environment and qualification |
@@ -28,6 +28,17 @@
 
 The [standalone smoke result](../results/20261122-155530_shinjuku_spawn_to_lanelet136/result.json) came from the Task 4.6 Runpod L40S run built from the source archive at `d6e936e`. The archive established the runner revision because the saved result has `versions.driveguard: null`. The [selected A/B baseline](../results/driveguard_config_compare/baseline/comparison.md) and [fault comparison](../results/driveguard_config_compare/lidar-dropout/comparison.md) have their own run provenance.
 
+### Fresh Autoware B regression runs
+
+All four launch scenarios passed on `499c924` with the pinned Autoware B build. The pod's latest-result validator reported zero errors and five warnings: four timestamp-format warnings and one GNSS-delay teardown exception. The first GNSS-delay attempt ended in `fail_stuck`; the retry passed with the same scenario and build. Both attempts are retained in the SHA-256-verified local archive. [Remap setup and verification log](evidence/task-4.7/pr11-remap-setup.log)
+
+| Scenario | Passing result |
+|---|---|
+| Baseline | [Result](../results/20261124-025116_shinjuku_spawn_to_lanelet136/result.json) |
+| LiDAR dropout | [Result](../results/20261124-030607_shinjuku_lidar_dropout/result.json) |
+| GNSS loss | [Result](../results/20261124-031119_shinjuku_gnss_loss/result.json) |
+| GNSS delay | [Retry result](../results/20261124-033528_shinjuku_gnss_delay/result.json) |
+
 ## UC-01 Configure a test scenario
 
 | Flow | Requirements | Expected behavior | Observed evidence | Status |
@@ -40,7 +51,7 @@ The [standalone smoke result](../results/20261122-155530_shinjuku_spawn_to_lanel
 
 | Flow | Requirements | Expected behavior | Observed evidence | Status |
 |---|---|---|---|---|
-| Main | [FR-002](#fr-002), [FR-003](#fr-003), [FR-004](#fr-004), [FR-005](#fr-005), [FR-006](#fr-006), [FR-007](#fr-007), [FR-008](#fr-008), [FR-009](#fr-009), [FR-011](#fr-011), [FR-012](#fr-012) | Check readiness, create a run ID, drive and observe, apply and remove scheduled faults where configured, then evaluate and save results. | The 4.6 B smoke log shows readiness, engagement, shutdown, and saved verdict. The earlier LiDAR and GNSS runs record fault activation and removal. [B smoke result](../results/20261122-155530_shinjuku_spawn_to_lanelet136/result.json) · [LiDAR observations](../results/driveguard_config_compare/lidar-dropout/review.md) · [GNSS runs](https://github.com/segurap/driveguard/pull/5) | **Partial** for the candidate. The live baseline is verified on `d6e936e`, and live fault evidence comes from earlier revisions. |
+| Main | [FR-002](#fr-002), [FR-003](#fr-003), [FR-004](#fr-004), [FR-005](#fr-005), [FR-006](#fr-006), [FR-007](#fr-007), [FR-008](#fr-008), [FR-009](#fr-009), [FR-011](#fr-011), [FR-012](#fr-012) | Check readiness, create a run ID, drive and observe, apply and remove scheduled faults where configured, then evaluate and save results. | The 4.6 B smoke log shows readiness, engagement, shutdown, and saved verdict. The earlier LiDAR and GNSS runs record fault activation and removal. [B smoke result](../results/20261122-155530_shinjuku_spawn_to_lanelet136/result.json) · [LiDAR observations](../results/driveguard_config_compare/lidar-dropout/review.md) · [GNSS runs](https://github.com/segurap/driveguard/pull/5) | **Verified on pinned Autoware B.** The four [fresh launch runs](#fresh-autoware-b-regression-runs) passed on `499c924`. |
 | A1 Baseline selected | [FR-006](#fr-006), [FR-012](#fr-012) | Drive without activating a fault. | The 4.6 B smoke run passed with `fault: null`. The standalone run also passed a local run of PR #8’s evidence validator. [Standalone result](../results/20261122-155530_shinjuku_spawn_to_lanelet136/result.json) · [Hosted evidence check](https://github.com/segurap/driveguard/actions/runs/45234299708/job/137901800819) | **Verified** |
 | A2 Readiness fails | [FR-005](#fr-005), [FR-009](#fr-009) | Prevent engagement and report the failed prerequisite. | FakeAutoware engaged after a fresh post-route signal. A missing signal and a retained pre-route signal blocked engagement and produced a readiness error. [Hosted FakeAutoware checks](https://github.com/segurap/driveguard/actions/runs/45234299636/job/137901800510) | **Verified for traffic-light readiness with FakeAutoware** |
 | A3 Fault activation fails | [FR-007](#fr-007), [FR-009](#fr-009), [FR-011](#fr-011), [FR-012](#fr-012) | Record the error and reject the intended fault test. | FakeAutoware saved an error verdict and zero dropped messages when the run ended before the fault started. [Hosted FakeAutoware job](https://github.com/segurap/driveguard/actions/runs/45262673907/job/138001292737) | **Verified with FakeAutoware** |
@@ -93,7 +104,7 @@ Requirement IDs and use-case mappings come from the **DriveGuard Phase 2 ? Group
 | <a name="fr-003"></a>FR-003: Select Autoware configuration | Allow either supported Autoware configuration to be selected for a run. | [UC-01](#uc-01-configure-a-test-scenario), [UC-02](#uc-02-execute-a-test-scenario), [UC-04](#uc-04-compare-autoware-configurations) | Verified for profile selection and recorded A/B identities. |
 | <a name="fr-004"></a>FR-004: Configure fault | Accept a fault type, target interface, scheduled activation, duration, and applicable parameters. | [UC-01](#uc-01-configure-a-test-scenario), [UC-02](#uc-02-execute-a-test-scenario) | Verified for versioned fault definitions and parameter validation. |
 | <a name="fr-005"></a>FR-005: Check execution readiness | Verify the required simulator, autonomy, and observation interfaces before starting. | [UC-02](#uc-02-execute-a-test-scenario) | Verified for tested readiness cases, including fresh traffic-light input. |
-| <a name="fr-006"></a>FR-006: Execute test scenario | Execute a validated scenario as either a baseline or a configured fault run. | [UC-02](#uc-02-execute-a-test-scenario) | Partial for candidate live qualification. Saved live fault runs predate PR #11. |
+| <a name="fr-006"></a>FR-006: Execute test scenario | Execute a validated scenario as either a baseline or a configured fault run. | [UC-02](#uc-02-execute-a-test-scenario) | Verified on pinned Autoware B for the baseline and three configured faults. [Fresh launch results](#fresh-autoware-b-regression-runs) |
 | <a name="fr-007"></a>FR-007: Inject and remove faults | Inject LiDAR dropout, GNSS loss, and message delay through intermediary interfaces. Record actual activation and deactivation and remove active faults when the run ends. | [UC-02](#uc-02-execute-a-test-scenario), [UC-03](#uc-03-abort-an-active-test) | Partial. Saved runs cover the three fault types and FakeAutoware covers cleanup on abort. Timing evidence varies by run. |
 | <a name="fr-008"></a>FR-008: Record run evidence | Record simulator-derived vehicle observations and available diagnostics needed to evaluate the run. | [UC-02](#uc-02-execute-a-test-scenario), [UC-03](#uc-03-abort-an-active-test) | Partial. Saved vehicle observations and diagnostics support tested outcomes. Independent detection and collision evidence remain limited. |
 | <a name="fr-009"></a>FR-009: Manage run termination | End the run on completion, timeout, operator abort, or an execution error that prevents continuation. | [UC-02](#uc-02-execute-a-test-scenario), [UC-03](#uc-03-abort-an-active-test) | Verified for covered completion, timeout, readiness-error, and abort paths. |

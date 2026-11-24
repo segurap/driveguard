@@ -1,0 +1,17 @@
+tier4_localization_launch: installed remap needs updating (/home/dev/autoware-b/install/tier4_localization_launch/share/tier4_localization_launch/launch/pose_twist_estimator/pose_twist_estimator.launch.xml)
+Patched /home/dev/autoware-b/src/launcher/autoware_launch/tier4_universe_launch/tier4_localization_launch/launch/pose_twist_estimator/pose_twist_estimator.launch.xml
+[2.366s] WARNING:colcon.colcon_core.package_selection:Some selected packages are already built in one or more underlay workspaces:
+	'tier4_localization_launch' is in: /home/dev/autoware-b/install/tier4_localization_launch
+If a package in a merged underlay workspace is overridden and it installs headers, then all packages in the overlay must sort their include directories by workspace order. Failure to do so may result in build failures or undefined behavior at run time.
+If the overridden package is used by another package in any underlay, then the overriding package in the overlay must be API and ABI compatible or undefined behavior at run time may occur.
+
+If you understand the risks and want to override a package anyways, add the following to the command line:
+	--allow-overriding tier4_localization_launch
+
+This may be promoted to an error in a future release of colcon-override-check.
+Starting >>> tier4_localization_launch
+Finished <<< tier4_localization_launch [14.2s]
+
+Summary: 1 package finished [16.4s]
+Autoware GNSS and LiDAR remaps installed and verified.
+Autoware GNSS and LiDAR remaps verified in /home/dev/autoware-b/install.
