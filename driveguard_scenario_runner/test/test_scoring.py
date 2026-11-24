@@ -91,3 +91,12 @@ def test_failed_fallback_is_engaged_but_not_succeeded():
     assert timing["time_to_fallback_s"] == 0.31  # 103.0 - 102.69
     assert timing["fallback_succeeded_sim_s"] is None
     assert timing["fallback_failed_sim_s"] == 105.5
+
+
+def test_fallback_stamps_keep_full_precision_like_the_fault_start():
+    # mrm stamps come from sec + nanosec, fault_start_sim_s isnt rounded either so they stay comparable
+    events = [(103.704181, FallbackState.OPERATING), (106.305492, FallbackState.SUCCEEDED)]
+    timing = fallback_timing(events, 102.690117)
+    assert timing["fallback_started_sim_s"] == 103.704181
+    assert timing["fallback_succeeded_sim_s"] == 106.305492
+    assert timing["time_to_fallback_s"] == 1.014  # 103.704181 - 102.690117 = 1.014064

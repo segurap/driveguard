@@ -72,10 +72,10 @@ def fallback_timing(events, fault_start_s):
         # already on when the fault started so theres no detection time to give
         timing["fallback_active_at_fault"] = True
     else:
-        timing["fallback_started_sim_s"] = round(start_s, 3)
+        timing["fallback_started_sim_s"] = start_s
         timing["time_to_fallback_s"] = round(start_s - fault_start_s, 3)
     terminal_s, terminal_state = terminal
     key = "fallback_succeeded_sim_s" if terminal_state == FallbackState.SUCCEEDED else "fallback_failed_sim_s"
-    timing[key] = round(terminal_s, 3)
+    timing[key] = terminal_s
     timing["fallback_engaged"] = True
     return timing

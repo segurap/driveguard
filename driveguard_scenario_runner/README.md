@@ -151,7 +151,7 @@ GNSS loss drops `/sensing/gnss/pose_with_covariance` messages, and message delay
         delay_s: 1
         max_pending: 100
 
-See `scenarios/shinjuku_gnss_loss.yaml` and `scenarios/shinjuku_gnss_delay.yaml`. The new relay uses `/clock`; it preserves message bytes and header stamps and releases queued messages on simulation time. It records the planned window, first and last affected message, removal, delayed releases, counts, and cleanup in `result.json`. Queue overflow, a clock regression, missing clock, missing subscriber, incompatible endpoints, or a bypass produces an error. Pending messages are discarded on cleanup. A run ending before scheduled removal or queue drainage is an error. A new fault without `max_time_to_stop_s` keeps the normal drive verdict; add that optional criterion only when a stop is a justified requirement.
+See `scenarios/shinjuku_gnss_loss.yaml` and `scenarios/shinjuku_gnss_delay.yaml`. The new relay uses `/clock`; it preserves message bytes and header stamps and releases queued messages on simulation time. It records the planned window, first and last affected message, removal, delayed releases, counts, and cleanup in `result.json`. Queue overflow, a clock regression, missing clock, missing subscriber, incompatible endpoints, or a bypass produces an error. Pending messages are discarded on cleanup. A run ending before scheduled removal or queue drainage is an error. A new fault without `max_time_to_stop_s` keeps the normal drive verdict; add that optional criterion only when a stop is a justified requirement. With it, `fault_score` also gets the `fallback_*` timing described under lidar dropout, measured from the first affected message.
 
 ### How message delay works
 
