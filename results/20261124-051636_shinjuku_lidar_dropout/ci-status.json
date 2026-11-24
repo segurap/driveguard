@@ -1,0 +1,8 @@
+{
+  "scenario": "shinjuku_lidar_dropout",
+  "started_at": "2026-11-24T05:16:34Z",
+  "updated_at": "2026-11-24T05:20:46.543599+00:00",
+  "state": "complete",
+  "detail": "Scenario passed and evidence was verified.",
+  "runner_exit": 0
+}

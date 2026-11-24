@@ -156,7 +156,7 @@ GNSS loss drops `/sensing/gnss/pose_with_covariance` messages, and message delay
         delay_s: 1
         max_pending: 100
 
-See `scenarios/shinjuku_gnss_loss.yaml` and `scenarios/shinjuku_gnss_delay.yaml`. The new relay uses `/clock`; it preserves message bytes and header stamps and releases queued messages on simulation time. It records the planned window, first and last affected message, removal, delayed releases, counts, and cleanup in `result.json`. Queue overflow, a clock regression, missing clock, missing subscriber, incompatible endpoints, or a bypass produces an error. Pending messages are discarded on cleanup. A run ending before scheduled removal or queue drainage is an error. A new fault without `max_time_to_stop_s` keeps the normal drive verdict; add that optional criterion only when a stop is a justified requirement.
+See `scenarios/shinjuku_gnss_loss.yaml` and `scenarios/shinjuku_gnss_delay.yaml`. The new relay uses `/clock`; it preserves message bytes and header stamps and releases queued messages on simulation time. It records the planned window, first and last affected message, removal, delayed releases, counts, and cleanup in `result.json`. Queue overflow, a clock regression, missing clock, missing subscriber, incompatible endpoints, or a bypass produces an error. Pending messages are discarded on cleanup. A run ending before scheduled removal or queue drainage is an error. A new fault without `max_time_to_stop_s` keeps the normal drive verdict; add that optional criterion only when a stop is a justified requirement. With it, `fault_score` also gets the `fallback_*` timing described under lidar dropout, measured from the first affected message.
 
 ### How message delay works
 
@@ -210,8 +210,11 @@ the run is an error if autoware can still get lidar without going through the ru
 the fault starts.
 
 result.json has:
-- `fault`: the planned window and when scans were really dropped (`dropped_sim_s`)
-- `fault_score`: time to stop and distance driven after the fault, plus the limits it was scored against
+- `fault`: the planned window, when scans were really dropped (`dropped_sim_s`, `injection_error_s` is how late the
+  first one was) and when lidar came back (`restored_sim_s`)
+- `fault_score`: time to stop and distance driven after the fault, plus the limits it was scored against. also when
+  autoware's mrm kicked in and how it ended (`fallback_*`), not part of the verdict. mrm flickers that end on their
+  own are skipped
 - `diagnostics.mrm_events`: what autoware itself did about it (emergency stops etc), not part of the score
 
 ## tests
