@@ -14,21 +14,16 @@ jobs:
     container:
       image: ros:humble-ros-core
     steps:
-      - name: Install fake-stack dependencies
+      - name: Install Git for checkout
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends \
-            git \
-            python3-colcon-common-extensions \
-            python3-pytest \
-            python3-yaml \
-            ros-humble-sensor-msgs \
-            ros-humble-autoware-adapi-v1-msgs=1.9.2-2jammy.20261105.205207 \
-            ros-humble-autoware-perception-msgs=1.13.0-1jammy.20261105.203023 \
-            ros-humble-autoware-vehicle-msgs=1.13.0-1jammy.20261105.204312
+          apt-get install -y --no-install-recommends git
 
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install fake-stack dependencies
+        run: bash ci/install_ros_test_dependencies.sh
 
       - name: Build Package with colcon
         shell: bash
@@ -38,3 +33,29 @@ jobs:
 
       - name: Run Fake Autoware Integration Tests
         run: ./ci/test.sh --fake-stack-only
+
+  packaging-handoff:
+    name: Task 4.6 Packaging Handoff
+    runs-on: ubuntu-22.04
+    container:
+      image: ros:humble-ros-core
+    steps:
+      - name: Install packaging dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git \
+            python3-colcon-common-extensions \
+            python3-yaml
+
+      - name: Checkout repository with candidate history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build and verify the packaging handoff
+        run: |
+          # The checkout is mounted from the host into the job container.
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory \
+            GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
+            python3 scripts/packaging/reproduce_packaging.py

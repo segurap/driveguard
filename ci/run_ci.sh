@@ -17,7 +17,7 @@ SKIP_BUILD=false
 SKIP_TEST=false
 SKIP_EVIDENCE=false
 TEST_ARGS=()
-EVIDENCE_ARGS=()
+EVIDENCE_ARGS=(--latest)
 
 for arg in "$@"; do
     case "$arg" in
@@ -36,6 +36,9 @@ for arg in "$@"; do
         --unit-only)
             TEST_ARGS+=("--unit-only")
             ;;
+        --all)
+            TEST_ARGS+=("--all")
+            ;;
         --fake-stack-only)
             TEST_ARGS+=("--fake-stack-only")
             ;;
@@ -50,6 +53,7 @@ for arg in "$@"; do
             echo "  --skip-build       Skip colcon/package build"
             echo "  --skip-test        Skip test execution"
             echo "  --skip-evidence    Skip PR simulation evidence verification"
+            echo "  --all              Require ROS and run the full test suite"
             echo "  --unit-only        Run unit tests only (skip ROS 2 fake stack tests)"
             echo "  --strict           Enforce strict UTC timestamp checking in evidence"
             echo "  --help, -h         Show this help message"

@@ -2,3 +2,4 @@
 pyyaml>=6.0
 pytest>=7.0
 flake8>=6.0
+-r driveguard_config_compare/requirements.txt

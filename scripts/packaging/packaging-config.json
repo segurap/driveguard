@@ -1,0 +1,31 @@
+{
+  "candidate_commit": "d6e936e978ba8ddbcc096d6ec7b70a262765b011",
+  "source_sha256": "b9e09a2516574c80b9c70368c6df01f29ec087453b126ad007b364ef6b37139f",
+  "ros_setup": "/opt/ros/humble/setup.bash",
+  "package": "driveguard_scenario_runner",
+  "compare_command": "compare_runs",
+  "executables": ["run_scenario", "compare_runs"],
+  "scenarios": ["shinjuku_spawn_to_lanelet136", "shinjuku_lidar_dropout", "shinjuku_gnss_loss", "shinjuku_gnss_delay"],
+  "profiles": ["autoware-a", "autoware-b"],
+  "run_a": "results/driveguard_config_compare/run-evidence/autoware-snapshot-c200559/baseline/20261116-055539_shinjuku_spawn_to_lanelet136",
+  "run_b": "results/driveguard_config_compare/run-evidence/autoware-1.8.0/baseline/20261116-042116_shinjuku_spawn_to_lanelet136",
+  "expected_report": "results/driveguard_config_compare/baseline/comparison.json",
+  "smoke": {
+    "autoware_workspace": "~/autoware-b",
+    "autoware_commit": "5b27e88e84683deb4afaf0aa917f80082a608871",
+    "pins": "~/driveguard-env/pins.env",
+    "profile": "autoware-b",
+    "scenario": "shinjuku_spawn_to_lanelet136.yaml",
+    "command": "run_scenario",
+    "display": ":0",
+    "environment": {
+      "OMP_NUM_THREADS": "4",
+      "OMP_THREAD_LIMIT": "8",
+      "OMP_DYNAMIC": "FALSE",
+      "OMP_MAX_ACTIVE_LEVELS": "1",
+      "OPENBLAS_NUM_THREADS": "4",
+      "MKL_NUM_THREADS": "4",
+      "NUMEXPR_NUM_THREADS": "4"
+    }
+  }
+}
