@@ -96,6 +96,17 @@ def test_runner_rejects_fault_that_did_not_finish(runner, kind):
     assert "before fault removal" in result["reason"]
 
 
+def test_fault_run_without_sim_data_stays_invalid(runner):
+    # the fault happened but awsim sent no speed or position, an empty sample list isnt "never stopped"
+    fault = Fault("gnss_loss", 1, 2, max_time_to_stop_s=2)
+    relay = types.SimpleNamespace(fault=fault, report=lambda: evidence_for("gnss_loss"))
+    result = {"verdict": "no_sim_data", "reason": "no_sim_data"}
+    runner.score_fault_run(result, Scenario("test", Pose2D(0, 0)), relay,
+                           types.SimpleNamespace(samples=[]), runner.Verdict.NO_SIM_DATA)
+    assert result["verdict"] == "no_sim_data"
+    assert "fault_score" not in result
+
+
 def test_runner_preserves_drive_failure_without_stop_criterion(runner):
     relay = types.SimpleNamespace(fault=Fault("gnss_loss", 1, 2), report=lambda: evidence_for("gnss_loss"))
     result = {"verdict": "fail_stuck", "reason": "fail_stuck"}
@@ -107,8 +118,11 @@ def test_runner_preserves_drive_failure_without_stop_criterion(runner):
 
 @pytest.mark.parametrize("bad_wiring", [False, True])
 @pytest.mark.parametrize("traffic_required", [True, False])
+# an error the relay thread hit, only seen when the runner checks after closing it: the verdict turns to error after
+# the drive passed, so the outcome has to be worked out after that check
+@pytest.mark.parametrize("relay_error", [None, "delay queue overflow"])
 def test_runner_main_closes_relay_on_success_and_setup_error(
-        runner, monkeypatch, tmp_path, bad_wiring, traffic_required):
+        runner, monkeypatch, tmp_path, bad_wiring, traffic_required, relay_error):
     events = []
 
     class Relay:
@@ -126,7 +140,10 @@ def test_runner_main_closes_relay_on_success_and_setup_error(
 
         def arm(self, sim_s): events.append("armed")
         def progress(self): return 1, True
-        def close(self): events.append("closed")
+
+        def close(self):
+            events.append("closed")
+            self.error = relay_error
 
         def report(self):
             result = evidence_for("gnss_loss")
@@ -187,8 +204,10 @@ def test_runner_main_closes_relay_on_success_and_setup_error(
     exit_code = runner.main([str(path), "--attach", "--results-dir", str(tmp_path / "results")])
     import json
     result = json.loads(next((tmp_path / "results").iterdir()).joinpath("result.json").read_text())
-    assert exit_code == (2 if bad_wiring else 0)
-    assert result["verdict"] == ("error" if bad_wiring else "pass")
+    invalid = bad_wiring or relay_error is not None
+    assert exit_code == (2 if invalid else 0)
+    assert result["verdict"] == ("error" if invalid else "pass")
+    assert result["outcome"] == ("invalid" if invalid else "passed")
     assert result["fault"]["closed"]
     assert result["stack"]["name"] == "autoware-a"
     assert events.index("executor stopped") < events.index("closed") < events.index("stack stopped")

@@ -224,7 +224,7 @@ def prepare_run(archive_path, side, staging, case):
     expected = f'autoware-{side}'
     if result.get('run_id') != run_id:
         raise ValueError(f'{side}: result run ID differs from directory')
-    if result.get('mode') != 'launch' or result.get('verdict') in (None, 'error', 'aborted'):
+    if result.get('mode') != 'launch' or result.get('verdict') in (None, 'error', 'aborted', 'no_sim_data'):
         raise ValueError(f'{side}: require a valid scored launch-mode run')
     stack = result.get('stack') or {}
     if stack.get('name') != expected or stack.get('commit_match') is not True:

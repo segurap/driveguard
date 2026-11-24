@@ -39,6 +39,7 @@ class FakeAutoware(Node):
         gnss_stale_s: float = 0.35,
         traffic_light_delay_s=0.0,
         publish_traffic_before_route: bool = False,
+        publish_sim_state: bool = True,
     ):
         super().__init__("fake_autoware", context=context)
         self.speed = 0.0 if never_move else speed_mps
@@ -46,6 +47,7 @@ class FakeAutoware(Node):
         self.stop_without_lidar = stop_without_lidar
         self.stop_without_gnss = stop_without_gnss
         self.gnss_stale_s = gnss_stale_s
+        self.publish_sim_state = publish_sim_state  # false: awsim never sends speed or position
         self.x, self.y = 0.0, 0.0
         self.current_speed = 0.0
         self.goal = None
@@ -189,7 +191,8 @@ class FakeAutoware(Node):
         velocity.header.stamp.sec = int(self.sim_time)
         velocity.header.stamp.nanosec = int((self.sim_time % 1) * 1e9)
         velocity.longitudinal_velocity = speed
-        self.velocity_pub.publish(velocity)
+        if self.publish_sim_state:
+            self.velocity_pub.publish(velocity)
         self.clock_pub.publish(Clock(clock=velocity.header.stamp))
 
         # mrm the way autoware reports it: operating when lidar goes, succeeded once stopped (the next step, this car
@@ -202,7 +205,7 @@ class FakeAutoware(Node):
         self.mrm_pub.publish(MrmState(stamp=velocity.header.stamp, state=self.mrm_state, behavior=behavior))
 
         self.step_count += 1
-        if self.step_count % 20 == 1:  # gnss at 1hz like awsim, starting on the first step
+        if self.publish_sim_state and self.step_count % 20 == 1:  # gnss at 1hz like awsim, starting on the first step
             gnss = PoseStamped()
             gnss.header.stamp = velocity.header.stamp
             gnss.header.frame_id = "map"
