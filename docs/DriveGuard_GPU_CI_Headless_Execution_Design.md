@@ -19,7 +19,7 @@ This design establishes an efficient, reproducible test and continuous-integrati
 
 > [!IMPORTANT]
 > **GitHub Actions cannot run GPU-enabled simulation tests** due to runner hardware and cost constraints.<br>
-> GPU-enabled tests against AWSIM and the selected autonomy stack **must be run by the developer** (locally or on a Cloud GPU). The developer commits the relevant results and logs with the PR and includes a short summary in its description. CI runs code quality checks and automated checks of submitted results and logs. Reviewers assess the scenario outcome and investigate flagged issues. CI checks that each scenario has a passing latest run. For changes to simulation files, CI requires new launch-mode evidence and checks that each newly submitted run started on or after the PR opening date in UTC. The reviewer still evaluates whether the submitted artifacts represent the reported run.
+> GPU-enabled tests against AWSIM and the selected autonomy stack **must be run by the developer** (locally or on a Cloud GPU). A planned self-hosted GPU runner will also run a small scenario suite inside the pinned `driveguard-env` container; it adds to the submitted evidence and does not replace it. The developer commits the relevant results and logs with the PR and includes a short summary in its description. CI runs code quality checks and automated checks of submitted results and logs. Reviewers assess the scenario outcome and investigate flagged issues. CI checks that each scenario has a passing latest run. For changes to simulation files, CI requires new launch-mode evidence and checks that each newly submitted run started on or after the PR opening date in UTC. The reviewer still evaluates whether the submitted artifacts represent the reported run.
 
 ---
 
@@ -187,3 +187,4 @@ CI reports code quality results and automated evidence findings; the reviewer as
 4. **PR description template:** Include the run directory, scenario, stack, stack configuration, verdict, mode, and notes from section 3.
 5. **`.github/workflows/pr-quality.yml`:** GitHub Actions workflow executing code linters, unit tests, and submitted-evidence checks.
 6. **`scripts/ci/verify_pr_evidence.py`:** Proposed checker for required files, result schema, cross-file consistency, and scenario-aware simulator/stack log rules, producing actionable errors and warnings.
+7. **Self-hosted GPU scenario suite (planned):** A workflow on a team GPU machine that runs a small scenario suite in the `driveguard-env` container, records which `driveguard-env` version it used, and runs `scripts/install.sh verify` from `driveguard-env` first. It runs one job at a time, since AWSIM and Autoware use about 6.8 GB of GPU memory.
