@@ -5,6 +5,8 @@ import os
 import signal
 import sys
 import threading
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -54,6 +56,20 @@ def fake_stack(request):
     rclpy.try_shutdown(context=context)
 
 
+@pytest.fixture
+def local_time_not_utc():
+    # the container clock is UTC, so without this a run ID in local time would look right
+    old_tz = os.environ.get("TZ")
+    os.environ["TZ"] = "EST+5"  # posix form, 5 h behind UTC with no DST, works without tzdata
+    time.tzset()
+    yield
+    if old_tz is None:
+        del os.environ["TZ"]
+    else:
+        os.environ["TZ"] = old_tz
+    time.tzset()
+
+
 def run(tmp_path, scenario_text=SCENARIO):
     scenario = tmp_path / "fake_straight.yaml"
     scenario.write_text(scenario_text)
@@ -72,6 +88,16 @@ def test_drive_to_goal_passes(fake_stack, tmp_path):
     # test_monitor.py checks the exact integral with controlled samples.
     assert result["metrics"]["distance_traveled_m"] > 0
     assert result["metrics"]["final_distance_to_goal_m"] < 1.0
+
+
+def test_run_id_is_a_utc_timestamp_and_scenario_name(fake_stack, tmp_path, local_time_not_utc):
+    before = datetime.now(timezone.utc).replace(microsecond=0)
+    _, result, run_dir = run(tmp_path)
+    after = datetime.now(timezone.utc)
+    assert run_dir.name == result["run_id"]
+    stamp, name = result["run_id"].split("_", 1)
+    assert name == "fake_straight"
+    assert before <= datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc) <= after
 
 
 @pytest.mark.parametrize("fake_stack", [{"reject_route": True}], indirect=True)

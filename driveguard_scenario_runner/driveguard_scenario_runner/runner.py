@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 import traceback
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import rclpy
@@ -162,7 +162,7 @@ def main(argv=None):
         print(f"Bad stack config: {e}", file=sys.stderr)
         return 2
 
-    run_id = f"{datetime.now():%Y%m%d-%H%M%S}_{scenario.name}"
+    run_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{scenario.name}"
     run_dir = args.results_dir / run_id
     run_dir.mkdir(parents=True)
     shutil.copy(args.scenario, run_dir / "scenario.yaml")
