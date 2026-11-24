@@ -1,0 +1,123 @@
+{
+  "run_id": "20261124T045519Z_shinjuku_spawn_to_lanelet136",
+  "scenario": "shinjuku_spawn_to_lanelet136",
+  "mode": "launch",
+  "started_at": "2026-11-24T04:55:19+00:00",
+  "versions": {
+    "driveguard": "32a9616",
+    "autoware": "c200559",
+    "pins": {
+      "AUTOWARE_COMMIT": "c2005594240cc60d7e143f4ddbbb5d266a8ee019",
+      "CENTERPOINT_REVISION": "v3.0",
+      "AWSIM_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.1/AWSIM-Demo-Lightweight.zip",
+      "AWSIM_SHA256": "ed44242d0c38edb9d0113385bf3381a2ac2316ec031de3e9853a061cbfaee328",
+      "MAP_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.0/Shinjuku-Map.zip",
+      "MAP_SHA256": "f545e05d5ff3df2c7f51c57a8252003bee5777c055482e04dface02b93b579be"
+    },
+    "autoware_patches": []
+  },
+  "verdict": "pass",
+  "reason": null,
+  "metrics": {
+    "drive_sim_time_s": 124.3,
+    "distance_traveled_m": 415.61,
+    "max_speed_mps": 4.28,
+    "final_distance_to_goal_m": 0.81
+  },
+  "diagnostics": {
+    "operation_mode": 1,
+    "autoware_control_enabled": true,
+    "localization_state": 3,
+    "mrm_events": [
+      {
+        "sim_s": 55.84,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 56.44,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 112.72,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 112.94,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 113.34,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 113.44,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 155.627,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 155.74,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 158.04,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 158.14,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 158.24,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 158.54,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 161.44,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 161.64,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 161.74,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 161.84,
+        "state": 1,
+        "behavior": 1
+      }
+    ]
+  },
+  "fault": null,
+  "stack": {
+    "name": "autoware-a",
+    "autoware_dir": "/home/dev/autoware",
+    "autoware_commit": "c200559",
+    "expected_commit": "c2005594240cc60d7e143f4ddbbb5d266a8ee019",
+    "commit_match": true
+  },
+  "wall_time_s": 242.5
+}
