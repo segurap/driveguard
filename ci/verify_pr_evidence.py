@@ -299,7 +299,10 @@ def utc_date(timestamp):
 
 
 def fresh_evidence_errors(run_dir, info, added_results, opened_date):
-    path = (run_dir / "result.json").relative_to(REPO_ROOT).as_posix()
+    result_path = (run_dir / "result.json").resolve()
+    if not result_path.is_relative_to(REPO_ROOT):
+        return ["Fresh evidence must be inside the repository."]
+    path = result_path.relative_to(REPO_ROOT).as_posix()
     if path not in added_results:
         return ["Add a new passing run for this scenario to the PR."]
     if info.get("mode") != "launch":
