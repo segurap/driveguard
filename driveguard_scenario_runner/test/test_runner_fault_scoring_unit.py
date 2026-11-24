@@ -102,7 +102,7 @@ def test_fault_run_without_sim_data_stays_invalid(runner):
     relay = types.SimpleNamespace(fault=fault, report=lambda: evidence_for("gnss_loss"))
     result = {"verdict": "no_sim_data", "reason": "no_sim_data"}
     runner.score_fault_run(result, Scenario("test", Pose2D(0, 0)), relay,
-                           types.SimpleNamespace(samples=[]), runner.Verdict.NO_SIM_DATA)
+                           types.SimpleNamespace(samples=[]), NO_FALLBACK_STACK, runner.Verdict.NO_SIM_DATA)
     assert result["verdict"] == "no_sim_data"
     assert "fault_score" not in result
 
