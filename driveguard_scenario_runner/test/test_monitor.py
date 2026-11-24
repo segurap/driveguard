@@ -1,5 +1,7 @@
+import pytest
+
 from driveguard_scenario_runner.adapter import EgoState, RouteStatus
-from driveguard_scenario_runner.monitor import DriveMonitor, Verdict
+from driveguard_scenario_runner.monitor import OUTCOMES, DriveMonitor, Verdict
 from driveguard_scenario_runner.scenario import Pose2D, Scenario
 
 SCENARIO = Scenario(
@@ -48,6 +50,44 @@ def test_distance_comes_from_speed_not_position():
 def test_arrival_far_from_goal_fails():
     verdict, _ = drive([(0, RouteStatus.ARRIVED, ego(1.0, 50, 0.0))])
     assert verdict == Verdict.FAIL_OFF_GOAL
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        (1, RouteStatus.ARRIVED),  # arrived on the stack's word only
+        (1, RouteStatus.UNSET),  # route dropped
+        (51, RouteStatus.SET),  # past drive_timeout_s (50)
+    ],
+)
+def test_drive_that_ends_without_sim_data_is_invalid(end):
+    wall_s, route = end
+    verdict, monitor = drive([(0, RouteStatus.SET, None), (wall_s, route, None)])
+    assert verdict == Verdict.NO_SIM_DATA
+    assert monitor.metrics()["final_distance_to_goal_m"] is None
+
+
+@pytest.mark.parametrize(
+    "verdict, outcome",
+    [
+        ("pass", "passed"),
+        ("fail_timeout", "failed"),  # didn't complete the route in time
+        ("fail_stuck", "failed"),
+        ("fail_off_goal", "failed"),  # stopped outside arrival_tolerance_m
+        ("fail_route_lost", "failed"),
+        ("fail_no_stop", "failed"),  # fault runs: didnt stop within max_time_to_stop_s
+        ("no_sim_data", "invalid"),  # no speed/position from awsim
+        ("aborted", "aborted"),  # ctrl+c / sigterm
+        ("error", "invalid"),  # setup broke, nothing to score
+    ],
+)
+def test_verdict_maps_to_the_spec_outcome(verdict, outcome):
+    assert OUTCOMES[Verdict(verdict)].value == outcome
+
+
+def test_every_verdict_has_an_outcome():
+    # runner's finally looks these up, a missing one = keyerror and no result.json
+    assert set(OUTCOMES) == set(Verdict)
 
 
 def test_arrival_waits_for_a_position_fix_taken_after_it():
@@ -114,7 +154,7 @@ def test_moving_again_resets_stuck_timer():
 
 
 def test_route_dropped_without_arrival_fails():
-    verdict, _ = drive([(0, RouteStatus.SET, None), (1, RouteStatus.UNSET, None)])
+    verdict, _ = drive([(0, RouteStatus.SET, ego(1.0, 0, 5.0)), (1, RouteStatus.UNSET, ego(2.0, 5, 5.0))])
     assert verdict == Verdict.FAIL_ROUTE_LOST
 
 
