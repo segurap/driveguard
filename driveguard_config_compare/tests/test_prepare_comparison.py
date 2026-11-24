@@ -165,6 +165,11 @@ class PreparationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'valid scored'):
             module.prepare(a,b,self.root/'out','baseline')
 
+    def test_run_without_sim_data_is_not_accepted(self):
+        a, b = self.archive('a'), self.archive('b',verdict='no_sim_data')
+        with self.assertRaisesRegex(ValueError, 'valid scored'):
+            module.prepare(a,b,self.root/'out','baseline')
+
     def test_lidar_review_flags_near_instant_stop_without_changing_verdict(self):
         fault = {'type':'lidar_dropout','start_after_s':30,'duration_s':10,'max_time_to_stop_s':10,
                  'window_sim_s':[10,20],'dropped_sim_s':[10.02,19.92],'dropped':100,'forwarded':500}
