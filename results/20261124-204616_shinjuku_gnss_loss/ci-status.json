@@ -1,0 +1,8 @@
+{
+  "scenario": "shinjuku_gnss_loss",
+  "started_at": "2026-11-24T20:46:14Z",
+  "updated_at": "2026-11-24T20:50:25.143628+00:00",
+  "state": "complete",
+  "detail": "Scenario passed and evidence was verified.",
+  "runner_exit": 0
+}

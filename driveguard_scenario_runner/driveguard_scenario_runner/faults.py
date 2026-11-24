@@ -36,6 +36,7 @@ class LidarDropout:
         self.forwarded = 0
         self.first_dropped_s = None  # sim stamps of the first and last dropped scan, when the fault really happened
         self.last_dropped_s = None
+        self.restored_s = None  # sim stamp of the first scan forwarded again after the window
         self.ended = False
         self.lock = threading.Lock()
 
@@ -66,6 +67,8 @@ class LidarDropout:
                 return
             if self.end_s is not None and stamp >= self.end_s:
                 self.ended = True
+                if self.restored_s is None:
+                    self.restored_s = stamp
             self.forwarded += 1
         self.pub.publish(data)
 
@@ -88,8 +91,11 @@ class LidarDropout:
             if self.start_s is not None:
                 window = [self.start_s, self.end_s]
             dropped_window = None
+            injection_error_s = None
             if self.first_dropped_s is not None:
                 dropped_window = [self.first_dropped_s, self.last_dropped_s]
+                # always under one scan period (0.1 s at 10hz) unless scans go missing, its alignment not relay delay
+                injection_error_s = round(self.first_dropped_s - self.start_s, 3)
             return {
                 "type": self.fault.type,
                 "start_after_s": self.fault.start_after_s,
@@ -97,6 +103,8 @@ class LidarDropout:
                 "max_time_to_stop_s": self.fault.max_time_to_stop_s,
                 "window_sim_s": window,
                 "dropped_sim_s": dropped_window,
+                "injection_error_s": injection_error_s,
+                "restored_sim_s": self.restored_s,
                 "dropped": self.dropped,
                 "forwarded": self.forwarded,
             }

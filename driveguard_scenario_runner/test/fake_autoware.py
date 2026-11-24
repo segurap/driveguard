@@ -3,6 +3,7 @@ import time
 
 from autoware_adapi_v1_msgs.msg import (
     LocalizationInitializationState,
+    MrmState,
     OperationModeState,
     RouteState,
 )
@@ -57,6 +58,7 @@ class FakeAutoware(Node):
         self.traffic_light_delay_s = traffic_light_delay_s
         self.publish_traffic_before_route = publish_traffic_before_route
         self.route_set_at = None
+        self.mrm_state = MrmState.NORMAL
         self.traffic_after_route_published = False
         self.traffic_pub = self.create_publisher(
             TrafficLightGroupArray, "/perception/traffic_light_recognition/traffic_signals", API_QOS
@@ -68,6 +70,7 @@ class FakeAutoware(Node):
         )
         self.route_pub = self.create_publisher(RouteState, "/api/routing/state", API_QOS)
         self.mode_pub = self.create_publisher(OperationModeState, "/api/operation_mode/state", API_QOS)
+        self.mrm_pub = self.create_publisher(MrmState, "/api/fail_safe/mrm_state", API_QOS)
         self.velocity_pub = self.create_publisher(VelocityReport, VELOCITY_TOPIC, 10)
         self.gnss_pub = self.create_publisher(PoseStamped, GNSS_POSE_TOPIC, 10)
         self.gnss_fault_pub = self.create_publisher(PoseWithCovarianceStamped, GNSS_RAW_TOPIC, qos_profile_sensor_data)
@@ -191,6 +194,15 @@ class FakeAutoware(Node):
         if self.publish_sim_state:
             self.velocity_pub.publish(velocity)
         self.clock_pub.publish(Clock(clock=velocity.header.stamp))
+
+        # mrm the way autoware reports it: operating when lidar goes, succeeded once stopped (the next step, this car
+        # stops at once), normal again when lidar is back. sent every step, the adapter only keeps changes
+        if lidar_lost:
+            self.mrm_state = MrmState.MRM_OPERATING if self.mrm_state == MrmState.NORMAL else MrmState.MRM_SUCCEEDED
+        else:
+            self.mrm_state = MrmState.NORMAL
+        behavior = MrmState.NONE if self.mrm_state == MrmState.NORMAL else MrmState.EMERGENCY_STOP
+        self.mrm_pub.publish(MrmState(stamp=velocity.header.stamp, state=self.mrm_state, behavior=behavior))
 
         self.step_count += 1
         if self.publish_sim_state and self.step_count % 20 == 1:  # gnss at 1hz like awsim, starting on the first step
