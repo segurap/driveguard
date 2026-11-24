@@ -27,6 +27,7 @@ from .stack_config import DEFAULT_STACK_CONFIG, StackConfigError, available_conf
 
 DEFAULT_PINS = Path.home() / "driveguard-env/pins.env"
 MONITOR_HZ = 10.0
+ABORT_MAX_SAMPLE_GAP_S = 0.5
 
 
 def log(msg: str) -> None:
@@ -132,13 +133,20 @@ def score_fault_run(result, scenario, dropout, monitor, drive_verdict):
 def observe_abort_stop(sim, scenario, timeout_s):
     sample = sim.speed_sample()
     last_stamp = sample[0] if sample else float("-inf")
+    last_observed_at = None
     slow_since = None
     deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
+    while (observed_at := time.monotonic()) < deadline:
         sample = sim.speed_sample()
         if sample and sample[0] > last_stamp:
             stamp, speed = sample
+            # A gap in simulation time or in observed updates breaks the hold.
+            if (stamp - last_stamp > ABORT_MAX_SAMPLE_GAP_S
+                    or (last_observed_at is not None
+                        and observed_at - last_observed_at > ABORT_MAX_SAMPLE_GAP_S)):
+                slow_since = None
             last_stamp = stamp
+            last_observed_at = observed_at
             if speed < scenario.stuck_speed_mps:
                 if slow_since is None:
                     slow_since = stamp

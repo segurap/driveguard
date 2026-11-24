@@ -73,7 +73,7 @@ class EvidenceGateTests(unittest.TestCase):
         self.assertTrue(all('Crash during active drive' in message for message in errors))
 
     def test_only_exact_retained_crash_is_downgraded(self):
-        run = self.root / evidence_gate.HISTORICAL_RUN
+        run = (self.root / evidence_gate.HISTORICAL_RUN).resolve()
         log = run / 'logs/autoware.log'
         log.parent.mkdir(parents=True)
         log.write_bytes(b'original archived log')
