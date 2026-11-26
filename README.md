@@ -185,10 +185,13 @@ comparison evidence nested under `results/`. Missing cells and failing
 outcomes remain visible. The report shows the recorded time and source revision
 for retained evidence.
 
-The Actions summary shows the simulation matrix, combined Python statement
-and branch coverage, and coverage from the Fake Autoware suite alone. Download
-the `nightly-autoware-baseline` artifact for metrics, diagnostics, fault
-timing, seeds, evidence paths, per-file coverage, and A/B scorecards.
+The Actions summary shows the latest, prior, and best retained results for
+each configuration, the primary metric for each comparable A/B pair, and
+Python coverage for the combined and Fake Autoware suites.
+Best results use passing runs under matching scenario settings, with audited
+pre-fault motion required for stop-time records. Download the
+`nightly-autoware-baseline` artifact for full run IDs, metrics, diagnostics,
+fault timing, seeds, evidence paths, Python coverage, and A/B scorecards.
 
 ---
 

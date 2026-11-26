@@ -173,3 +173,79 @@ def test_nightly_adds_gnss_deltas_only_to_evaluable_pairs(
         assert "gnss_removal_to_normal_s" in (output / pair["scorecard"]).read_text()
     else:
         assert not metrics
+
+
+def write_retained_run(results, stamp, variant="a", verdict="pass", drive_s=100, map_pin="match",
+                       stop_s=None):
+    scenario = "baseline" if stop_s is None else "lidar_dropout"
+    run_id = f"{stamp}_{scenario}"
+    directory = results / run_id
+    directory.mkdir(parents=True)
+    fault = None
+    score = None
+    yaml = f"name: {scenario}\n"
+    if stop_s is not None:
+        fault = {"type": "lidar_dropout", "start_after_s": 30, "duration_s": 10, "max_time_to_stop_s": 10}
+        score = {"time_to_stop_s": stop_s, "fault_start_sim_s": 90, "stopped_speed_mps": 0.1}
+        yaml += "faults: [{type: lidar_dropout, max_time_to_stop_s: 10}]\n"
+    (directory / "scenario.yaml").write_text(yaml)
+    (directory / "result.json").write_text(json.dumps({
+        "run_id": run_id, "scenario": scenario, "mode": "launch", "verdict": verdict,
+        "stack": {"name": f"autoware-{variant}", "autoware_commit": {"a": "c200559", "b": "5b27e88"}[variant]},
+        "versions": {"pins": {"AWSIM_URL": "example", "AWSIM_SHA256": "example",
+                              "MAP_URL": "example", "MAP_SHA256": map_pin}},
+        "metrics": {"drive_sim_time_s": drive_s}, "fault": fault, "fault_score": score,
+    }))
+    return run_id
+
+
+def test_scorecard_uses_earlier_eligible_run_and_preserves_latest_history(tmp_path, monkeypatch):
+    results = tmp_path / "results"
+    latest = write_retained_run(results, "20261126T010000Z", verdict="error", drive_s=30)
+    prior = write_retained_run(results, "20261125T010000Z", drive_s=130)
+    best = write_retained_run(results, "20261124T010000Z", drive_s=120)
+    write_retained_run(results, "20261123T010000Z", drive_s=95, map_pin="different")
+    b = write_retained_run(results, "20261124T020000Z", variant="b", drive_s=140)
+    output = tmp_path / "report"
+    monkeypatch.setattr(sys, "argv", [
+        "nightly", "--commit", "test-commit", "--results-dir", str(results), "--output-dir", str(output),
+    ])
+    assert nightly_baseline.main() == 0
+    report = json.loads((output / "baseline.json").read_text())
+    assert report["matrix"][0]["run_id"] == latest
+    a_history, b_history = report["run_history"]
+    assert a_history["latest"]["run_id"] == latest
+    assert a_history["prior"]["run_id"] == prior
+    assert a_history["latest_minus_prior_s"] is None
+    assert a_history["best"]["run_id"] == best
+    assert b_history["prior"] is None
+    pair, = report["comparisons"]
+    assert pair["used_prior_run"] is True
+    assert [run["run_id"] for run in pair["runs"].values()] == [prior, b]
+    assert pair["metrics"][0]["b_minus_a"] == 10
+    text = (output / "baseline.md").read_text()
+    assert "2026-11-26 01:00:00, error, 30 s" in text
+    assert "2026-11-24, 140 s | +10 | Comparable, earlier eligible run" in text
+
+
+def test_stop_record_requires_matching_pre_fault_motion_audit(tmp_path):
+    results = tmp_path / "results"
+    older = write_retained_run(results, "20261124T010000Z", stop_s=3.55)
+    stationary = write_retained_run(results, "20261125T010000Z", stop_s=0.02)
+    write_retained_run(results, "20261126T010000Z", stop_s=3.0)
+    audit_base = results / "driveguard_config_compare" / "lidar-dropout" / "velocity-audits"
+    for run_id, speed, stop_s in ((older, 4.09, 3.55), (stationary, 0, 0.02)):
+        path = audit_base / run_id / "summary.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({
+            "run_id": run_id, "fault_onset_sim_s": 90, "scored_time_to_stop_s": stop_s, "stop_threshold_mps": 0.1,
+            "last_pre_fault_sample": {"speed_mps": speed, "relative_s": -0.02},
+        }))
+    history, problems = nightly_baseline.collect_runs(results)
+    audits = nightly_baseline.velocity_audits(results, problems)
+    (scenario, *variant), entries = next(iter(history.items()))
+    summary = nightly_baseline.summarize_run_history(scenario, variant, entries, audits)
+    assert not problems
+    assert summary["best"]["run_id"] == older
+    assert summary["best"]["seconds"] == 3.55
+    assert summary["best"]["velocity_audit"] == str(audit_base / older / "summary.json")

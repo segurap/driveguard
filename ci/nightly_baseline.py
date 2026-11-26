@@ -2,15 +2,17 @@
 
 import argparse
 from datetime import datetime, timezone
-from itertools import combinations
+from itertools import combinations, product
 import json
 import math
 from pathlib import Path
 
 from driveguard_config_compare.prepare_comparison import startup_phases
 from driveguard_scenario_runner.compare import (
+    BLOCKING,
     ComparisonError,
     build_comparison,
+    check_equivalence,
     configuration_description,
     load_run,
     render_markdown,
@@ -18,6 +20,9 @@ from driveguard_scenario_runner.compare import (
 )
 
 PASSING = {"pass", "PASSED"}
+DRIVE_TIME = "drive_sim_time_s"
+STOP_TIME = "time_to_stop_s"
+METRIC_LABELS = {DRIVE_TIME: "Sim drive time", STOP_TIME: "Stop after fault"}
 GNSS_SCORECARD_METRICS = (
     ("dropped", "messages"),
     ("delayed", "messages"),
@@ -53,7 +58,7 @@ def variant_key(result):
 
 
 def collect_runs(results_dir):
-    latest = {}
+    histories = {}
     problems = []
     for result_path in sorted(results_dir.rglob("result.json")):
         try:
@@ -68,11 +73,106 @@ def collect_runs(results_dir):
                 raise ValueError("run ID or scenario disagrees with retained evidence")
             stamp = run_time(result)
             key = (result["scenario"], *variant)
-            if key not in latest or stamp >= latest[key][0]:
-                latest[key] = (stamp, run)
+            histories.setdefault(key, {})[result["run_id"]] = (stamp, run)
         except (ComparisonError, KeyError, TypeError, ValueError, AttributeError) as error:
             problems.append(f"{result_path}: {error}")
-    return latest, problems
+    return {
+        key: sorted(runs.values(), key=lambda entry: (entry[0], entry[1]["dir"]), reverse=True)
+        for key, runs in histories.items()
+    }, problems
+
+
+def finite_number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def performance_metric(run):
+    if stop_after_fault(run["result"], run["scenario"])["status"] != "not_applicable":
+        return STOP_TIME
+    return DRIVE_TIME
+
+
+def run_snapshot(entry, metric):
+    stamp, run = entry
+    result = run["result"]
+    section = "fault_score" if metric == STOP_TIME else "metrics"
+    metrics = result.get(section)
+    versions = result.get("versions")
+    value = metrics.get(metric) if isinstance(metrics, dict) else None
+    return {
+        "run_id": result["run_id"], "started_at": stamp.isoformat(), "outcome": result.get("verdict"),
+        "seconds": value if finite_number(value) and value >= 0 else None,
+        "driveguard_commit": versions.get("driveguard") if isinstance(versions, dict) else None,
+        "evidence": str(Path(run["dir"]) / "result.json"),
+    }
+
+
+def matching_run_conditions(a, b):
+    """Apply the comparator's checks to runs already grouped under the same variant."""
+    try:
+        return not any(f["severity"] == BLOCKING and f["field"] != "stack" for f in check_equivalence(a, b))
+    except ComparisonError:
+        return False
+
+
+def velocity_audits(results_dir, problems):
+    audits = {}
+    for path in sorted((results_dir / "driveguard_config_compare").glob("*/velocity-audits/*/summary.json")):
+        try:
+            audit = json.loads(path.read_text(encoding="utf-8"))
+            audits[audit["run_id"]] = (audit, str(path))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            problems.append(f"{path}: {error}")
+    return audits
+
+
+def moving_stop_audit(result, audits):
+    audit, path = audits.get(result["run_id"], ({}, None))
+    sample = audit.get("last_pre_fault_sample") or {}
+    age = sample.get("relative_s")
+    speed = sample.get("speed_mps")
+    score = result.get("fault_score") or {}
+    threshold = score.get("stopped_speed_mps")
+    onset = score.get("fault_start_sim_s")
+    if (finite_number(age) and -0.25 <= age < 0 and finite_number(speed) and finite_number(threshold)
+            and speed > threshold and audit.get("stop_threshold_mps") == threshold and finite_number(onset)
+            and audit.get("fault_onset_sim_s") == onset
+            and audit.get("scored_time_to_stop_s") == score.get("time_to_stop_s")):
+        return path
+    return None
+
+
+def summarize_run_history(scenario, variant, entries, audits):
+    name, commit = variant
+    reference = entries[0][1]
+    metric = performance_metric(reference)
+    latest = run_snapshot(entries[0], metric)
+    prior = run_snapshot(entries[1], metric) if len(entries) > 1 else None
+    delta = None
+    if (prior and latest["outcome"] in PASSING and prior["outcome"] in PASSING
+            and latest["seconds"] is not None and prior["seconds"] is not None
+            and matching_run_conditions(reference, entries[1][1])):
+        delta = round(latest["seconds"] - prior["seconds"], 3)
+
+    candidates = []
+    for entry in entries:
+        candidate = run_snapshot(entry, metric)
+        run = entry[1]
+        if (candidate["outcome"] not in PASSING or candidate["seconds"] is None
+                or not matching_run_conditions(reference, run)):
+            continue
+        if metric == STOP_TIME:
+            path = moving_stop_audit(run["result"], audits)
+            if path is None:
+                continue
+            candidate["velocity_audit"] = path
+        candidates.append(candidate)
+
+    return {
+        "scenario": scenario, "variant": name, "autoware_commit": commit, "metric": metric,
+        "latest": latest, "prior": prior, "latest_minus_prior_s": delta,
+        "best": min(candidates, key=lambda run: run["seconds"], default=None),
+    }
 
 
 def stop_after_fault(result, scenario):
@@ -96,7 +196,7 @@ def gnss_observations(result):
 
     def sim_time(event):
         value = event.get("sim_s") if isinstance(event, dict) else None
-        return value if type(value) in (int, float) and math.isfinite(value) else None
+        return value if finite_number(value) else None
 
     def elapsed(start, end):
         if start is None or end is None or end < start:
@@ -182,7 +282,7 @@ def add_gnss_scorecard_metrics(comparison, a, b):
         return
     for key, unit in GNSS_SCORECARD_METRICS:
         va, vb = a.get(key), b.get(key)
-        if all(type(value) in (int, float) and math.isfinite(value) for value in (va, vb)):
+        if finite_number(va) and finite_number(vb):
             comparison["metrics"].append({
                 "metric": f"gnss_{key}", "unit": unit, "a": va, "b": vb, "b_minus_a": round(vb - va, 3),
             })
@@ -191,6 +291,36 @@ def add_gnss_scorecard_metrics(comparison, a, b):
         "behavior changes during the relay interval. Vehicle stopping and localization accuracy require "
         "separate speed and pose evidence."
     )
+
+
+def build_latest_scorecard(a_entries, b_entries):
+    newest = (a_entries[0], b_entries[0])
+    comparison = build_comparison(*(entry[1] for entry in newest))
+    selected = newest
+    if not comparison["comparable"] or not all(run["valid"] for run in comparison["runs"].values()):
+        alternatives = sorted(
+            product(a_entries, b_entries),
+            key=lambda pair: tuple(sorted((pair[0][0], pair[1][0]), reverse=True)),
+            reverse=True,
+        )
+        for a, b in alternatives[1:]:
+            try:
+                candidate = build_comparison(a[1], b[1])
+            except ComparisonError:
+                continue
+            if candidate["comparable"] and all(run["valid"] for run in candidate["runs"].values()):
+                comparison, selected = candidate, (a, b)
+                break
+    for side, (stamp, _) in zip(("a", "b"), selected):
+        comparison["runs"][side]["started_at"] = stamp.isoformat()
+    comparison["used_prior_run"] = selected != newest
+    comparison["primary_metric"] = performance_metric(selected[0][1])
+    if comparison["used_prior_run"]:
+        comparison["caveats"].append(
+            "The report selected an earlier eligible run. The fault matrix shows the latest run."
+        )
+    add_gnss_scorecard_metrics(comparison, *(gnss_observations(entry[1]["result"]) for entry in selected))
+    return comparison
 
 
 def coverage_summary(coverage):
@@ -205,6 +335,70 @@ def coverage_summary(coverage):
         covered = totals["covered_branches"]
         summary += f", **{100 * covered / branches:.1f}% branch coverage** ({covered}/{branches})"
     return summary
+
+
+def history_snapshot_text(snapshot):
+    if snapshot is None:
+        return "—"
+    value = snapshot["seconds"]
+    stamp = snapshot["started_at"].removesuffix("+00:00").replace("T", " ")
+    metric = "no measurement" if value is None else f"{value:g} s"
+    run_id_stamp = snapshot["run_id"].partition("_")[0]
+    return f"{stamp}, {snapshot['outcome']}, {metric}<br>Run `{run_id_stamp}`"
+
+
+def history_summary(history):
+    lines = [
+        "", "## Latest, prior, and best retained runs", "",
+        "| Scenario | Variant | Metric | Latest (UTC) | Prior (UTC) | Latest − prior (s) | Best retained (UTC) |",
+        "| --- | --- | --- | --- | --- | ---: | --- |",
+    ]
+    for row in history:
+        delta = row["latest_minus_prior_s"]
+        best = row["best"]
+        best_label = "No verified stop from motion" if row["metric"] == STOP_TIME else "No matching pass"
+        values = (
+            row["scenario"], f"{row['variant']} ({row['autoware_commit'][:12]})", METRIC_LABELS[row["metric"]],
+            history_snapshot_text(row["latest"]), history_snapshot_text(row["prior"]),
+            "—" if delta is None else f"{delta:+g}", history_snapshot_text(best) if best else best_label,
+        )
+        lines.append("| " + " | ".join(value.replace("|", r"\|") for value in values) + " |")
+    return lines + [
+        "", "Best retained is the lowest measured time among passing runs for the same Autoware configuration "
+        "under settings matching the latest run. Stop-time records require audited motion before fault onset. "
+        "Latest − prior requires two passing runs with matching settings. The JSON report includes full run IDs, "
+        "evidence paths, and DriveGuard revisions. Times and rankings describe the retained trials.",
+    ]
+
+
+def scorecard_summary(comparisons):
+    lines = [
+        "| Scenario | Metric | A run date (UTC) and value | B run date (UTC) and value | B − A (s) | Evaluation |",
+        "| --- | --- | --- | --- | ---: | --- |",
+    ]
+    for pair in comparisons:
+        key = pair["primary_metric"]
+        metric = next((row for row in pair["metrics"] if row["metric"] == key), {})
+        runs = [f"{variant}, {pair['runs'][side]['started_at'][:10]}"
+                + (f", {metric[side]:g} s" if finite_number(metric.get(side)) else "")
+                for side, variant in zip(("a", "b"), pair["variants"])]
+        if not pair["comparable"]:
+            status = "Incomparable"
+        elif not finite_number(metric.get("b_minus_a")):
+            status = "No paired measurement for this metric"
+        else:
+            status = "Comparable"
+        notes = [status]
+        if pair["used_prior_run"]:
+            notes.append("earlier eligible run")
+        if any(finding["field"] == "versions.driveguard" for finding in pair["findings"]):
+            notes.append("different DriveGuard revisions")
+        notes.append(f"`{pair['scorecard']}`")
+        delta = metric.get("b_minus_a")
+        values = (pair["scenario"], METRIC_LABELS[key], *runs,
+                  f"{delta:+g}" if finite_number(delta) else "—", ", ".join(notes))
+        lines.append("| " + " | ".join(value.replace("|", r"\|") for value in values) + " |")
+    return lines
 
 
 def render_summary(report):
@@ -263,6 +457,8 @@ def render_summary(report):
     lines += [
         "", "N/A means the scenario has no stop criterion. Not recorded means the stop scorer produced no result.",
     ]
+    if report["run_history"]:
+        lines.extend(history_summary(report["run_history"]))
     gnss_rows = [row for row in rows if "gnss_observations" in row]
     if gnss_rows:
         lines += [
@@ -290,14 +486,10 @@ def render_summary(report):
     missing_gnss = [row for row in rows if row["scenario"] in gnss_scenarios and row["outcome"] == "missing"]
     if report["comparisons"] or missing_gnss:
         lines += ["", "## Performance scorecards", ""]
-        for pair in report["comparisons"]:
-            if not pair["comparable"]:
-                status = "incomparable, see findings"
-            elif not pair["metrics"]:
-                status = "comparable conditions, no paired metrics"
-            else:
-                status = "comparable"
-            lines.append(f"- {pair['scenario']} · {pair['variants'][0]} vs {pair['variants'][1]} ({status})")
+        if report["comparisons"]:
+            lines.extend(scorecard_summary(report["comparisons"]))
+            lines += ["", "The table shows the primary metric for each A/B pair. The scorecard files include the "
+                      "full metrics, run IDs, and comparability findings.", ""]
         for row in missing_gnss:
             lines.append(f"- {row['scenario']} · awaiting a retained run for {row['variant']} "
                          f"({row['autoware_commit'][:12]}).")
@@ -325,9 +517,10 @@ def main():
     parser.add_argument("--offline-outcome", default="not reported")
     parser.add_argument("--fake-outcome", default="not reported")
     args = parser.parse_args()
-    latest, problems = collect_runs(args.results_dir)
-    scenarios = sorted({key[0] for key in latest})
-    variants = sorted({key[1:] for key in latest})
+    histories, problems = collect_runs(args.results_dir)
+    scenarios = sorted({key[0] for key in histories})
+    variants = sorted({key[1:] for key in histories})
+    audits = velocity_audits(args.results_dir, problems)
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "commit": args.commit,
@@ -335,6 +528,7 @@ def main():
         "fake_coverage": read_coverage(args.fake_coverage_json),
         "test_outcomes": {"Non-ROS": args.offline_outcome, "Fake Autoware": args.fake_outcome},
         "matrix": [],
+        "run_history": [],
         "comparisons": [],
         "problems": problems,
         "retained_reports": [
@@ -346,18 +540,17 @@ def main():
     for scenario in scenarios:
         available = []
         for variant in variants:
-            entry = latest.get((scenario, *variant))
-            row = row_for(scenario, variant, entry)
-            report["matrix"].append(row)
-            if entry:
-                available.append((variant, entry[1], row.get("gnss_observations")))
-        for (a_variant, a, a_gnss), (b_variant, b, b_gnss) in combinations(available, 2):
+            entries = histories.get((scenario, *variant))
+            report["matrix"].append(row_for(scenario, variant, entries[0] if entries else None))
+            if entries:
+                report["run_history"].append(summarize_run_history(scenario, variant, entries, audits))
+                available.append((variant, entries))
+        for (a_variant, a), (b_variant, b) in combinations(available, 2):
             try:
-                comparison = build_comparison(a, b)
+                comparison = build_latest_scorecard(a, b)
             except ComparisonError as error:
                 problems.append(f"{scenario}, {a_variant} vs {b_variant}: {error}")
                 continue
-            add_gnss_scorecard_metrics(comparison, a_gnss, b_gnss)
             stem = f"scorecard-{len(report['comparisons']) + 1:02d}"
             (args.output_dir / f"{stem}.md").write_text(render_markdown(comparison), encoding="utf-8")
             report["comparisons"].append(comparison | {
@@ -365,7 +558,7 @@ def main():
                 "variants": [f"{name} ({commit[:12]})" for name, commit in (a_variant, b_variant)],
                 "scorecard": f"{stem}.md",
             })
-    if not latest:
+    if not histories:
         problems.append("No usable simulation results were found.")
     (args.output_dir / "baseline.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (args.output_dir / "baseline.md").write_text(render_summary(report), encoding="utf-8")
