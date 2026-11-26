@@ -18,6 +18,15 @@ from driveguard_scenario_runner.compare import (
 )
 
 PASSING = {"pass", "PASSED"}
+GNSS_SCORECARD_METRICS = (
+    ("dropped", "messages"),
+    ("delayed", "messages"),
+    ("released_delayed", "messages"),
+    ("first_release_delay_s", "s"),
+    ("effect_to_normal_s", "s"),
+    ("removal_to_normal_s", "s"),
+    ("mrm_changes_during_effect_to_normal", "changes"),
+)
 
 
 def run_time(result):
@@ -166,6 +175,24 @@ def row_for(scenario, variant, entry):
     return row
 
 
+def add_gnss_scorecard_metrics(comparison, a, b):
+    if a is None or b is None or not comparison["comparable"]:
+        return
+    if not all(run["valid"] for run in comparison["runs"].values()):
+        return
+    for key, unit in GNSS_SCORECARD_METRICS:
+        va, vb = a.get(key), b.get(key)
+        if all(type(value) in (int, float) and math.isfinite(value) for value in (va, vb)):
+            comparison["metrics"].append({
+                "metric": f"gnss_{key}", "unit": unit, "a": va, "b": vb, "b_minus_a": round(vb - va, 3),
+            })
+    comparison["caveats"].append(
+        "GNSS relay timing is measured on the simulator clock. MRM counts reflect recorded state or "
+        "behavior changes during the relay interval. Vehicle stopping and localization accuracy require "
+        "separate speed and pose evidence."
+    )
+
+
 def coverage_summary(coverage):
     if coverage is None:
         return "unavailable"
@@ -194,7 +221,8 @@ def render_summary(report):
     passed = sum(row["outcome"] in PASSING for row in rows)
     missing = sum(row["outcome"] == "missing" for row in rows)
     lines.append(f"- {passed} passing, {len(rows) - passed - missing} other recorded outcomes, {missing} missing.")
-    lines.append(f"- {sum(pair['comparable'] for pair in report['comparisons'])} comparable scorecard pairs.")
+    evaluable = sum(bool(pair["metrics"]) for pair in report["comparisons"])
+    lines.append(f"- {evaluable} scorecard pairs with comparable metrics.")
     for row in rows:
         if row.get("summary") and row["outcome"] not in PASSING:
             lines.append(f"- {row['scenario']} / {row['variant']}: {row['summary']}")
@@ -258,11 +286,21 @@ def render_summary(report):
             "behavior changes from the first affected message through the first normal forwarding. Measuring a "
             "vehicle stop or localization error requires synchronized speed and pose traces.",
         ]
-    if report["comparisons"]:
+    gnss_scenarios = {row["scenario"] for row in gnss_rows}
+    missing_gnss = [row for row in rows if row["scenario"] in gnss_scenarios and row["outcome"] == "missing"]
+    if report["comparisons"] or missing_gnss:
         lines += ["", "## Performance scorecards", ""]
         for pair in report["comparisons"]:
-            status = "comparable" if pair["comparable"] else "incomparable; see findings"
+            if not pair["comparable"]:
+                status = "incomparable, see findings"
+            elif not pair["metrics"]:
+                status = "comparable conditions, no paired metrics"
+            else:
+                status = "comparable"
             lines.append(f"- {pair['scenario']} · {pair['variants'][0]} vs {pair['variants'][1]} ({status})")
+        for row in missing_gnss:
+            lines.append(f"- {row['scenario']} · awaiting a retained run for {row['variant']} "
+                         f"({row['autoware_commit'][:12]}).")
     if report["retained_reports"]:
         lines += ["", "## Retained observations and audits", ""]
         lines.extend(f"- `{path}`" for path in report["retained_reports"])
@@ -309,15 +347,17 @@ def main():
         available = []
         for variant in variants:
             entry = latest.get((scenario, *variant))
-            report["matrix"].append(row_for(scenario, variant, entry))
+            row = row_for(scenario, variant, entry)
+            report["matrix"].append(row)
             if entry:
-                available.append((variant, entry[1]))
-        for (a_variant, a), (b_variant, b) in combinations(available, 2):
+                available.append((variant, entry[1], row.get("gnss_observations")))
+        for (a_variant, a, a_gnss), (b_variant, b, b_gnss) in combinations(available, 2):
             try:
                 comparison = build_comparison(a, b)
             except ComparisonError as error:
                 problems.append(f"{scenario}, {a_variant} vs {b_variant}: {error}")
                 continue
+            add_gnss_scorecard_metrics(comparison, a_gnss, b_gnss)
             stem = f"scorecard-{len(report['comparisons']) + 1:02d}"
             (args.output_dir / f"{stem}.md").write_text(render_markdown(comparison), encoding="utf-8")
             report["comparisons"].append(comparison | {
