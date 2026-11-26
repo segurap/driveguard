@@ -4,6 +4,7 @@ import argparse
 from datetime import datetime, timezone
 from itertools import combinations
 import json
+import math
 from pathlib import Path
 
 from driveguard_config_compare.prepare_comparison import startup_phases
@@ -78,6 +79,43 @@ def stop_after_fault(result, scenario):
     return {"status": status, "seconds": None}
 
 
+def gnss_observations(result):
+    """Derive relay timing and recorded MRM changes using the saved simulation clock."""
+    fault = result.get("fault") or {}
+    if fault.get("type") != "gnss_loss" and (fault.get("type"), fault.get("target")) != ("message_delay", "gnss"):
+        return None
+
+    def sim_time(event):
+        value = event.get("sim_s") if isinstance(event, dict) else None
+        return value if type(value) in (int, float) and math.isfinite(value) else None
+
+    def elapsed(start, end):
+        if start is None or end is None or end < start:
+            return None
+        return round(end - start, 3)
+
+    first_effect = sim_time(fault.get("first_effect"))
+    first_normal = sim_time(fault.get("first_normal_after_removal"))
+    effect_to_normal = elapsed(first_effect, first_normal)
+    events = (result.get("diagnostics") or {}).get("mrm_events") or []
+    event_times = [time for event in events if (time := sim_time(event)) is not None]
+    # The adapter records the initial state and subsequent state/behavior changes.
+    # Require an initial state at or before fault onset to count changes across the full interval.
+    mrm_changes = None
+    if effect_to_normal is not None and event_times and event_times[0] <= first_effect:
+        mrm_changes = sum(first_effect <= time <= first_normal for time in event_times[1:])
+
+    return {
+        "dropped": fault.get("dropped"),
+        "delayed": fault.get("delayed"),
+        "released_delayed": fault.get("released_delayed"),
+        "first_release_delay_s": elapsed(first_effect, sim_time(fault.get("first_release"))),
+        "effect_to_normal_s": effect_to_normal,
+        "removal_to_normal_s": elapsed(sim_time(fault.get("removal")), first_normal),
+        "mrm_changes_during_effect_to_normal": mrm_changes,
+    }
+
+
 def row_for(scenario, variant, entry):
     name, commit = variant
     row = {
@@ -122,6 +160,9 @@ def row_for(scenario, variant, entry):
         "stop_after_fault": stop_after_fault(result, run["scenario"]),
         "evidence": {item: str(path / item) for item in retained_paths if (path / item).is_file()},
     })
+    gnss = gnss_observations(result)
+    if gnss is not None:
+        row["gnss_observations"] = gnss
     return row
 
 
@@ -194,6 +235,29 @@ def render_summary(report):
     lines += [
         "", "N/A means the scenario has no stop criterion. Not recorded means the stop scorer produced no result.",
     ]
+    gnss_rows = [row for row in rows if "gnss_observations" in row]
+    if gnss_rows:
+        lines += [
+            "", "## GNSS relay and fallback observations", "",
+            "| Scenario | Variant | Dropped | Delayed / released | First delayed release (s) | "
+            "First effect to normal forwarding (s) | Removal to normal forwarding (s) | MRM changes |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+        for row in gnss_rows:
+            info = row["gnss_observations"]
+            display = {key: "—" if value is None else str(value) for key, value in info.items()}
+            first_release = "N/A" if row["fault"]["type"] == "gnss_loss" else display["first_release_delay_s"]
+            values = (
+                row["scenario"], f"{row['variant']} ({row['autoware_commit'][:12]})", display["dropped"],
+                f"{display['delayed']} / {display['released_delayed']}", first_release, display["effect_to_normal_s"],
+                display["removal_to_normal_s"], display["mrm_changes_during_effect_to_normal"],
+            )
+            lines.append("| " + " | ".join(value.replace("|", r"\|") for value in values) + " |")
+        lines += [
+            "", "Release time starts at the first affected message. MRM changes count recorded Autoware state or "
+            "behavior changes from the first affected message through the first normal forwarding. Measuring a "
+            "vehicle stop or localization error requires synchronized speed and pose traces.",
+        ]
     if report["comparisons"]:
         lines += ["", "## Performance scorecards", ""]
         for pair in report["comparisons"]:
