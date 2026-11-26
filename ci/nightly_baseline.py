@@ -32,11 +32,14 @@ def run_time(result):
 
 def variant_key(result):
     stack = stack_identity(result)
+    name = stack["name"]
+    if not isinstance(name, str) or not name.strip():
+        return None
     commit = stack["autoware_commit"]
     expected = (result.get("stack") or {}).get("expected_commit")
     if commit and expected and expected.startswith(commit):
         commit = expected
-    return stack["name"] or "unlabelled", commit or "unknown"
+    return name, commit or "unknown"
 
 
 def collect_runs(results_dir):
@@ -48,10 +51,13 @@ def collect_runs(results_dir):
             result = run["result"]
             if not isinstance(result, dict) or not isinstance(run["scenario"], dict):
                 raise ValueError("result and scenario must be mappings")
+            variant = variant_key(result)
+            if variant is None:
+                continue
             if result["run_id"] != result_path.parent.name or result["scenario"] != run["scenario"]["name"]:
                 raise ValueError("run ID or scenario disagrees with retained evidence")
             stamp = run_time(result)
-            key = (result["scenario"], *variant_key(result))
+            key = (result["scenario"], *variant)
             if key not in latest or stamp >= latest[key][0]:
                 latest[key] = (stamp, run)
         except (ComparisonError, KeyError, TypeError, ValueError, AttributeError) as error:
@@ -59,9 +65,25 @@ def collect_runs(results_dir):
     return latest, problems
 
 
+def stop_after_fault(result, scenario):
+    score = result.get("fault_score") or {}
+    if score.get("time_to_stop_s") is not None:
+        return {"status": "measured", "seconds": score["time_to_stop_s"]}
+    if score.get("max_time_to_stop_s") is not None:
+        status = "no_stop" if "time_to_stop_s" in score else "not_recorded"
+    elif any(fault.get("max_time_to_stop_s") is not None for fault in scenario.get("faults") or []):
+        status = "not_recorded"
+    else:
+        status = "not_applicable"
+    return {"status": status, "seconds": None}
+
+
 def row_for(scenario, variant, entry):
     name, commit = variant
-    row = {"scenario": scenario, "variant": name, "autoware_commit": commit, "outcome": "missing"}
+    row = {
+        "scenario": scenario, "variant": name, "autoware_commit": commit, "outcome": "missing",
+        "stop_after_fault": {"status": "no_run", "seconds": None},
+    }
     if entry is None:
         return row
 
@@ -97,6 +119,7 @@ def row_for(scenario, variant, entry):
         "scenario_definition": run["scenario"],
         "fault": result.get("fault"),
         "fault_score": result.get("fault_score"),
+        "stop_after_fault": stop_after_fault(result, run["scenario"]),
         "evidence": {item: str(path / item) for item in retained_paths if (path / item).is_file()},
     })
     return row
@@ -149,17 +172,28 @@ def render_summary(report):
         lines.append(f"- {suite} test step: {outcome}")
     lines += [
         "", "## Simulation fault matrix", "",
-        "| Scenario | Variant | Outcome | Recorded (UTC) | Sim drive (s) | Stop after fault (s) | Run ID |",
-        "| --- | --- | --- | --- | ---: | ---: | --- |",
+        "| Scenario | Variant | Outcome | Recorded (UTC) | Sim drive (s) | Stop after fault | Run ID |",
+        "| --- | --- | --- | --- | ---: | --- | --- |",
     ]
+    stop_labels = {
+        "not_applicable": "N/A",
+        "no_run": "No run",
+        "not_recorded": "Not recorded",
+        "no_stop": "No stop observed",
+    }
     for row in rows:
+        stop = row["stop_after_fault"]
+        stop_display = f"{stop['seconds']:g} s" if stop["status"] == "measured" else stop_labels[stop["status"]]
         values = (
             row["scenario"], f"{row['variant']} ({row['autoware_commit'][:12]})", row["outcome"],
             row.get("started_at"), (row.get("metrics") or {}).get("drive_sim_time_s"),
-            (row.get("fault_score") or {}).get("time_to_stop_s"), row.get("run_id"),
+            stop_display, row.get("run_id"),
         )
         cells = ["—" if value is None else str(value).replace("|", r"\|").replace("\n", " ") for value in values]
         lines.append("| " + " | ".join(cells) + " |")
+    lines += [
+        "", "N/A means the scenario has no stop criterion. Not recorded means the stop scorer produced no result.",
+    ]
     if report["comparisons"]:
         lines += ["", "## Performance scorecards", ""]
         for pair in report["comparisons"]:
