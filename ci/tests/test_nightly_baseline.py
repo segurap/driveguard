@@ -87,21 +87,30 @@ def test_nightly_renders_gnss_observations_from_retained_simulation_times(tmp_pa
         },
         "diagnostics": {"mrm_events": [{"sim_s": t} for t in (9, 10.4, 16, 21.5, 22)]},
     }))
+    baseline_id = "20261124T213326Z_baseline"
+    baseline = results / baseline_id
+    baseline.mkdir()
+    (baseline / "scenario.yaml").write_text("name: baseline\n")
+    (baseline / "result.json").write_text(json.dumps({
+        "run_id": baseline_id, "scenario": "baseline", "verdict": "pass",
+        "stack": {"name": "autoware-b", "autoware_commit": "5b27e88"},
+    }))
     output = tmp_path / "report"
     monkeypatch.setattr(sys, "argv", [
         "nightly", "--commit", "test-commit", "--results-dir", str(results), "--output-dir", str(output),
     ])
 
     assert nightly_baseline.main() == 0
-    row = json.loads((output / "baseline.json").read_text())["matrix"][0]
+    matrix = json.loads((output / "baseline.json").read_text())["matrix"]
+    row = next(row for row in matrix if row.get("run_id") == run_id)
     assert row["stop_after_fault"]["status"] == "not_applicable"
     assert row["gnss_observations"] == {
         "dropped": 0, "delayed": 10, "released_delayed": 10, "first_release_delay_s": 1.05,
         "effect_to_normal_s": 11.0, "removal_to_normal_s": 1.2, "mrm_changes_during_effect_to_normal": 2,
     }
-    assert "| shinjuku_gnss_delay | autoware-a (c200559) | 0 | 10 / 10 | 1.05 | 11.0 | 1.2 | 2 |" in (
-        output / "baseline.md"
-    ).read_text()
+    summary = (output / "baseline.md").read_text()
+    assert "| shinjuku_gnss_delay | autoware-a (c200559) | 0 | 10 / 10 | 1.05 | 11.0 | 1.2 | 2 |" in summary
+    assert "shinjuku_gnss_delay · awaiting a retained run for autoware-b (5b27e88)." in summary
 
 
 def test_gnss_observations_distinguish_missing_evidence_from_zero_changes():
@@ -118,3 +127,49 @@ def test_gnss_observations_distinguish_missing_evidence_from_zero_changes():
     assert observations["dropped"] == 10
     assert observations["effect_to_normal_s"] is None
     assert observations["mrm_changes_during_effect_to_normal"] is None
+
+
+@pytest.mark.parametrize(("verdict_b", "same_fault", "expected_metrics"), [
+    ("pass", True, True), ("no_sim_data", True, False), ("pass", False, False),
+])
+def test_nightly_adds_gnss_deltas_only_to_evaluable_pairs(
+        tmp_path, monkeypatch, verdict_b, same_fault, expected_metrics):
+    results = tmp_path / "results"
+    for name, commit, stamp, verdict, duration, normal_time in (
+        ("autoware-a", "c200559", "20261124T210526Z", "pass", 10, 20.5),
+        ("autoware-b", "5b27e88", "20261124T220036Z", verdict_b, 10 if same_fault else 20, 21.0),
+    ):
+        run_id = f"{stamp}_gnss_loss"
+        run = results / run_id
+        run.mkdir(parents=True)
+        (run / "scenario.yaml").write_text("name: gnss_loss\n")
+        (run / "result.json").write_text(json.dumps({
+            "run_id": run_id, "scenario": "gnss_loss", "verdict": verdict, "mode": "launch",
+            "stack": {"name": name, "autoware_commit": commit},
+            "versions": {"pins": {key: "example" for key in ("AWSIM_URL", "AWSIM_SHA256", "MAP_URL", "MAP_SHA256")}},
+            "metrics": {"drive_sim_time_s": 123.0},
+            "fault": {
+                "type": "gnss_loss", "target": "gnss", "start_after_s": 30, "duration_s": duration, "dropped": 10,
+                "first_effect": {"sim_s": 10}, "removal": {"sim_s": 20},
+                "first_normal_after_removal": {"sim_s": normal_time},
+            },
+            "diagnostics": {"mrm_events": [{"sim_s": 9}]},
+        }))
+    output = tmp_path / "report"
+    monkeypatch.setattr(sys, "argv", [
+        "nightly", "--commit", "test-commit", "--results-dir", str(results), "--output-dir", str(output),
+    ])
+
+    assert nightly_baseline.main() == 0
+    pair, = json.loads((output / "baseline.json").read_text())["comparisons"]
+    metrics = {row["metric"]: row for row in pair["metrics"]}
+    if expected_metrics:
+        assert "drive_sim_time_s" in metrics
+        assert metrics["gnss_removal_to_normal_s"] == {
+            "metric": "gnss_removal_to_normal_s", "unit": "s", "a": 0.5, "b": 1.0, "b_minus_a": 0.5,
+        }
+        assert metrics["gnss_mrm_changes_during_effect_to_normal"]["b_minus_a"] == 0
+        assert "gnss_first_release_delay_s" not in metrics
+        assert "gnss_removal_to_normal_s" in (output / pair["scorecard"]).read_text()
+    else:
+        assert not metrics
