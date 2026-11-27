@@ -1,5 +1,11 @@
 # Configuration A/B GPU evidence
 
+The [nightly metric guide](nightly-metrics.md) defines the drive, stop, fault
+timing, GNSS relay, Autoware fallback, wall-clock, and repeatability measurements.
+The checked-in baseline and LiDAR scorecards document selected archived pairs.
+The nightly scorecard selects the latest passing run for each variant from all
+retained results, including runs outside this archive.
+
 ## Autoware A and B
 
 Both configurations use the Autoware autonomy stack with DriveGuard's scenario

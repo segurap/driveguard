@@ -1,5 +1,9 @@
 # Baseline evidence review
 
+See the [drive and route metric definitions](../nightly-metrics.md#drive-and-route)
+and [wall-clock execution metrics](../nightly-metrics.md#wall-clock-execution)
+for the sources and units used in the nightly summary.
+
 See [comparison.md](comparison.md) for the generated scorecard and [provenance.json](provenance.json) for archive and extracted-file checksums.
 
 Both inputs are valid scored launch-mode runs, with verified profile identities. The comparison engine checks semantic scenario equality, simulator/map pins, fault configuration, and distinct stack identities.

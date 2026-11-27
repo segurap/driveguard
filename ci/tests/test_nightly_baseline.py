@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from ci import nightly_baseline
+from ci import nightly_baseline, nightly_metrics
 
 
 def test_nightly_selects_latest_per_variant_and_reports_fake_coverage(tmp_path, monkeypatch):
@@ -46,7 +46,10 @@ def test_nightly_selects_latest_per_variant_and_reports_fake_coverage(tmp_path, 
     assert report["comparisons"][0]["comparable"] is False
     assert not report["comparisons"][0]["metrics"]
     summary = (output / "baseline.md").read_text()
-    assert " | N/A | " in summary
+    assert [line for line in summary.splitlines() if line.startswith("## ")] == [
+        "## Simulation run matrix", "## Performance scorecard", "## Latest, prior and best retained",
+        "## Autoware configurations, metric definitions, and evidence audits",
+    ]
     assert "unlabelled" not in summary
     assert "Fake Autoware tests only: **75.0% statement coverage**" in summary
     assert "**50.0% branch coverage**" in summary
@@ -109,8 +112,8 @@ def test_nightly_renders_gnss_observations_from_retained_simulation_times(tmp_pa
         "effect_to_normal_s": 11.0, "removal_to_normal_s": 1.2, "mrm_changes_during_effect_to_normal": 2,
     }
     summary = (output / "baseline.md").read_text()
-    assert "| shinjuku_gnss_delay | autoware-a (c200559) | 0 | 10 / 10 | 1.05 | 11.0 | 1.2 | 2 |" in summary
-    assert "shinjuku_gnss_delay · awaiting a retained run for autoware-b (5b27e88)." in summary
+    assert "| First affected message to first delayed release | s | 1.05 | — | — |" in summary
+    assert "**autoware-b (5b27e88)** · no passing retained run" in summary
 
 
 def test_gnss_observations_distinguish_missing_evidence_from_zero_changes():
@@ -161,7 +164,12 @@ def test_nightly_adds_gnss_deltas_only_to_evaluable_pairs(
     ])
 
     assert nightly_baseline.main() == 0
-    pair, = json.loads((output / "baseline.json").read_text())["comparisons"]
+    report = json.loads((output / "baseline.json").read_text())
+    if verdict_b != "pass":
+        assert not report["comparisons"]
+        assert report["benchmarks"][0]["variants"][1]["run"] is None
+        return
+    pair, = report["comparisons"]
     metrics = {row["metric"]: row for row in pair["metrics"]}
     if expected_metrics:
         assert "drive_sim_time_s" in metrics
@@ -199,7 +207,7 @@ def write_retained_run(results, stamp, variant="a", verdict="pass", drive_s=100,
     return run_id
 
 
-def test_scorecard_uses_earlier_eligible_run_and_preserves_latest_history(tmp_path, monkeypatch):
+def test_scorecard_uses_latest_passing_run_and_preserves_latest_history(tmp_path, monkeypatch):
     results = tmp_path / "results"
     latest = write_retained_run(results, "20261126T010000Z", verdict="error", drive_s=30)
     prior = write_retained_run(results, "20261125T010000Z", drive_s=130)
@@ -220,12 +228,11 @@ def test_scorecard_uses_earlier_eligible_run_and_preserves_latest_history(tmp_pa
     assert a_history["best"]["run_id"] == best
     assert b_history["prior"] is None
     pair, = report["comparisons"]
-    assert pair["used_prior_run"] is True
     assert [run["run_id"] for run in pair["runs"].values()] == [prior, b]
-    assert pair["metrics"][0]["b_minus_a"] == 10
+    assert next(metric for metric in pair["metrics"] if metric["metric"] == "drive_sim_time_s")["b_minus_a"] == 10
     text = (output / "baseline.md").read_text()
     assert "2026-11-26 01:00:00, error, 30 s" in text
-    assert "2026-11-24, 140 s | +10 | Comparable, earlier eligible run" in text
+    assert "| Simulated drive time | s | 130 | 140 | +10 |" in text
 
 
 def test_stop_record_requires_matching_pre_fault_motion_audit(tmp_path):
@@ -249,3 +256,66 @@ def test_stop_record_requires_matching_pre_fault_motion_audit(tmp_path):
     assert summary["best"]["run_id"] == older
     assert summary["best"]["seconds"] == 3.55
     assert summary["best"]["velocity_audit"] == str(audit_base / older / "summary.json")
+
+
+def test_scorecard_keeps_latest_passing_build_when_map_pins_differ(tmp_path, monkeypatch):
+    results = tmp_path / "results"
+    write_retained_run(results, "20261125T010000Z", drive_s=130)
+    latest = write_retained_run(results, "20261126T010000Z", drive_s=115, map_pin="different")
+    write_retained_run(results, "20261124T020000Z", variant="b", drive_s=140)
+    output = tmp_path / "report"
+    monkeypatch.setattr(sys, "argv", [
+        "nightly", "--commit", "test-commit", "--results-dir", str(results), "--output-dir", str(output),
+    ])
+
+    assert nightly_baseline.main() == 0
+    report = json.loads((output / "baseline.json").read_text())
+    pair, = report["comparisons"]
+    assert pair["runs"]["a"]["run_id"] == latest
+    assert not pair["comparable"]
+    assert not pair["metrics"]
+    assert "| Simulated drive time | s | 115 | 140 | — |" in (output / "baseline.md").read_text()
+
+
+def test_fault_timing_separates_removal_restoration_and_stack_fallback():
+    result = {
+        "fault": {"type": "gnss_loss", "window_sim_s": [10.0, 20.0], "first_effect": {"sim_s": 10.2},
+                  "last_effect": {"sim_s": 19.9}, "removal": {"sim_s": 20.02},
+                  "first_normal_after_removal": {"sim_s": 20.5}},
+        "diagnostics": {"mrm_events": [
+            {"sim_s": t, "state": state} for t, state in ((9, 1), (10.5, 2), (12, 3), (13, 1), (21, 2), (23, 3))
+        ]},
+    }
+    metrics = nightly_metrics.fault_metrics(result)
+    assert metrics["injection_offset_ms"] == 200
+    assert metrics["injection_timing_target"] == "outside target"
+    assert metrics["removal_sim_s"] == 20.02
+    assert metrics["normal_forwarding_sim_s"] == 20.5
+    assert metrics["time_to_fallback_s"] == 0.3
+    assert metrics["gnss_mrm_changes_during_effect_to_normal"] == 3
+
+
+def test_repeatability_preserves_descriptive_spread_and_requires_seed_evidence(tmp_path):
+    results = tmp_path / "results"
+    for day, time in enumerate((99, 100, 101, 99, 101), start=21):
+        run_id = write_retained_run(results, f"202611{day}T010000Z", drive_s=time)
+        result_path = results / run_id / "result.json"
+        result = json.loads(result_path.read_text())
+        result["metrics"].update({"distance_traveled_m": 400, "max_speed_mps": 4, "final_distance_to_goal_m": 0.8})
+        result["versions"]["driveguard"] = "abc1234"
+        result["seeds"] = {"awsim_traffic": 42}
+        result_path.write_text(json.dumps(result))
+    histories, problems = nightly_baseline.collect_runs(results)
+    assert not problems
+    entries, = histories.values()
+    assessment = nightly_baseline.repeatability(entries[0][1], entries, "drive_sim_time_s")
+    assert assessment["assessment"] == "Within target"
+    assert assessment["formal_count"] == 5
+    assert assessment["metrics"]["drive_sim_time_s"] == {
+        "count": 5, "min": 99, "max": 101, "median": 100, "relative_range_pct": 2,
+    }
+    entries[0][1]["result"].pop("seeds")
+    assessment = nightly_baseline.repeatability(entries[0][1], entries, "drive_sim_time_s")
+    assert assessment["assessment"].startswith("Not assessed")
+    assert assessment["formal_count"] == 0
+    assert assessment["metrics"]["drive_sim_time_s"]["count"] == 5

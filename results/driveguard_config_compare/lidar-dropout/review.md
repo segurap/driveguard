@@ -1,5 +1,11 @@
 # Lidar evidence review
 
+See the nightly definitions for [stop scoring](../nightly-metrics.md#stop-scoring),
+[fault timing](../nightly-metrics.md#fault-timing-and-relay), and
+[Autoware fallback diagnostics](../nightly-metrics.md#autoware-fallback-diagnostics).
+The pre-fault velocity review below determines which archived stops qualify
+as best retained results.
+
 See [comparison.md](comparison.md) for the generated scorecard and [provenance.json](provenance.json) for archive and extracted-file checksums.
 
 Both inputs are valid scored launch-mode runs, with verified profile identities. The comparison engine checks semantic scenario equality, simulator/map pins, fault configuration, and distinct stack identities.
