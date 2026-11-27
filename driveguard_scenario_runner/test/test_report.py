@@ -5,6 +5,24 @@ import pytest
 from driveguard_scenario_runner import report
 
 
+def test_report_distinguishes_outcome_verdict_and_observed_abort(tmp_path):
+    result = {
+        "run_id": "example",
+        "outcome": "aborted",
+        "verdict": "aborted",
+        "abort": {"outcome": "stopped"},
+    }
+    markdown = report.render(result, tmp_path)
+    assert "- Outcome: aborted" in markdown
+    assert "- Verdict: aborted" in markdown
+    assert '## Operator abort\n\n```json\n{\n  "outcome": "stopped"' in markdown
+    result.update(outcome="invalid", verdict="no_sim_data", abort=None)
+    markdown = report.render(result, tmp_path)
+    assert "- Outcome: invalid" in markdown
+    assert "- Verdict: no_sim_data" in markdown
+    assert "## Operator abort" not in markdown
+
+
 def test_report_explains_unavailable_metrics(tmp_path, capsys):
     result = {"run_id": "example", "metrics": {"max_speed_mps": 4}}
     (tmp_path / "result.json").write_text(json.dumps(result), encoding="utf-8")

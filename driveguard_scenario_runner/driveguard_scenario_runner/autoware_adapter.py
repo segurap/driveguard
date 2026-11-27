@@ -19,7 +19,7 @@ from autoware_perception_msgs.msg import TrafficLightGroupArray
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
-from .adapter import AdapterError, RouteStatus, StackAdapter, StopInterfaceUnavailable
+from .adapter import AdapterError, FallbackState, RouteStatus, StackAdapter, StopInterfaceUnavailable
 from .processes import ManagedProcess
 from .scenario import Pose2D
 
@@ -33,6 +33,14 @@ _ROUTE_STATUS = {
     RouteState.SET: RouteStatus.SET,
     RouteState.ARRIVED: RouteStatus.ARRIVED,
     RouteState.CHANGING: RouteStatus.SET,
+}
+
+# MrmState.UNKNOWN is left out, it says nothing about whether the fallback is on
+_FALLBACK_STATE = {
+    MrmState.NORMAL: FallbackState.NORMAL,
+    MrmState.MRM_OPERATING: FallbackState.OPERATING,
+    MrmState.MRM_SUCCEEDED: FallbackState.SUCCEEDED,
+    MrmState.MRM_FAILED: FallbackState.FAILED,
 }
 
 
@@ -252,6 +260,9 @@ class AutowareAdapter(StackAdapter):
                 for t, state, behavior in self._mrm_events
             ],
         }
+
+    def fallback_events(self) -> list:
+        return [(t, _FALLBACK_STATE[state]) for t, state, _ in list(self._mrm_events) if state in _FALLBACK_STATE]
 
     def stop(self) -> None:
         if self.process is not None:

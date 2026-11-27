@@ -8,7 +8,7 @@ comparison.json plus a human-readable comparison.md scorecard.
 
 Exit codes: 0 = comparison produced and conditions are equivalent,
 2 = conditions are not comparable or a run directory could not be read.
-Run validity (UC-04 A2): runs with verdict error/aborted stay in the report but
+Run validity (UC-04 A2): runs with verdict error/aborted/no_sim_data stay in the report but
 are excluded from the metric comparison.
 """
 import argparse
@@ -32,7 +32,7 @@ INFO = "info"
 
 # Simulator/map identity must match for runs to be comparable (FR-13).
 SIM_PIN_KEYS = ("AWSIM_URL", "AWSIM_SHA256", "MAP_URL", "MAP_SHA256")
-INVALID_VERDICTS = ("error", "aborted")
+INVALID_VERDICTS = ("error", "aborted", "no_sim_data")
 SUPPORTED_VERDICTS = {verdict.value for verdict in Verdict}
 SCORED_VERDICTS = SUPPORTED_VERDICTS - set(INVALID_VERDICTS)
 

@@ -1,0 +1,8 @@
+{
+  "scenario": "shinjuku_gnss_delay",
+  "started_at": "2026-11-24T20:39:43Z",
+  "updated_at": "2026-11-24T20:43:54.792428+00:00",
+  "state": "complete",
+  "detail": "Scenario passed and evidence was verified.",
+  "runner_exit": 0
+}

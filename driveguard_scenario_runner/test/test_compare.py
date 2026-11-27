@@ -116,7 +116,7 @@ def test_same_stack_is_not_a_configuration_comparison(tmp_path):
     assert any("same stack configuration" in f["message"] for f in comparison["findings"])
 
 
-@pytest.mark.parametrize("verdict", ["error", "aborted"])
+@pytest.mark.parametrize("verdict", ["error", "aborted", "no_sim_data"])
 def test_invalid_run_is_excluded_from_metrics_but_reported(tmp_path, verdict):
     a = make_run(tmp_path, "a", STACK_A)
     b = make_run(tmp_path, "b", STACK_B, verdict=verdict)

@@ -13,6 +13,14 @@ class RouteStatus(Enum):
     ARRIVED = "arrived"
 
 
+class FallbackState(Enum):
+    # the stack's own fallback (autoware: mrm), stack neutral so scoring doesnt need autoware types
+    NORMAL = "normal"
+    OPERATING = "operating"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
 @dataclass
 class EgoState:
     sim_time_s: float
@@ -62,6 +70,10 @@ class StackAdapter(ABC):
     def diagnostics(self) -> dict:
         """Optional stack-specific health signals, reported in a separate column from the score."""
         return {}
+
+    def fallback_events(self) -> list:
+        """Changes of the stack's fallback state as (sim_s, FallbackState) in time order, empty if it has none."""
+        return []
 
     @abstractmethod
     def stop(self) -> None:

@@ -6,6 +6,7 @@
 - Prepare reports and verify evidence with [DriveGuard configuration comparison](driveguard_config_compare/README.md).
 - Follow the [GPU comparison runbook](docs/driveguard_config_compare/gpu-runbook.md) and [recording guide](docs/driveguard_config_compare/recording-guide.md) for manual and wrapper workflows.
 - Review the [recorded comparison results](results/driveguard_config_compare/README.md).
+- Build and run the Autoware + AWSIM container from [driveguard-env](https://github.com/segurap/driveguard-env).
 
 For design and architecture specifications, refer to:
 * **[Architecture & Interface Design](docs/architecture-and-interfaces.md)**
@@ -184,10 +185,13 @@ comparison evidence nested under `results/`. Missing cells and failing
 outcomes remain visible. The report shows the recorded time and source revision
 for retained evidence.
 
-The Actions summary shows the simulation matrix, combined Python statement
-and branch coverage, and coverage from the Fake Autoware suite alone. Download
-the `nightly-autoware-baseline` artifact for metrics, diagnostics, fault
-timing, seeds, evidence paths, per-file coverage, and A/B scorecards.
+The Actions summary shows the latest, prior, and best retained results for
+each configuration, the primary metric for each comparable A/B pair, and
+Python coverage for the combined and Fake Autoware suites.
+Best results use passing runs under matching scenario settings, with audited
+pre-fault motion required for stop-time records. Download the
+`nightly-autoware-baseline` artifact for full run IDs, metrics, diagnostics,
+fault timing, seeds, evidence paths, Python coverage, and A/B scorecards.
 
 ---
 
@@ -195,7 +199,7 @@ timing, seeds, evidence paths, per-file coverage, and A/B scorecards.
 
 To run end-to-end simulations with AWSIM and the full autonomy stack, refer directly to the source documentation:
 
-* **Host & Container Setup**: Refer to **[`../driveguard-env`](../driveguard-env)** ([`../driveguard-env/README.md`](../driveguard-env/README.md) and [`../driveguard-env/docs/headless-run.md`](../driveguard-env/docs/headless-run.md)) for host prerequisites, GPU passthrough, and starting the `driveguard-dev` container.
+* **Host & Container Setup**: Refer to **[driveguard-env](https://github.com/segurap/driveguard-env)** ([README](https://github.com/segurap/driveguard-env/blob/main/README.md) and [`docs/headless-run.md`](https://github.com/segurap/driveguard-env/blob/main/docs/headless-run.md)) for host prerequisites, GPU passthrough, and starting the `driveguard-dev` container.
 * **Scenario Execution & Configuration**: Refer to **[driveguard_scenario_runner/README.md](driveguard_scenario_runner/README.md)** for execution modes (`--rviz`, `--attach`), YAML scenario syntax, timeout settings, and sensor fault parameters.
 
 ---

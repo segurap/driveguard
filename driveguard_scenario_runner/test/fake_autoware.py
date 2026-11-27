@@ -3,6 +3,7 @@ import time
 
 from autoware_adapi_v1_msgs.msg import (
     LocalizationInitializationState,
+    MrmState,
     OperationModeState,
     RouteState,
 )
@@ -39,6 +40,7 @@ class FakeAutoware(Node):
         traffic_light_delay_s=0.0,
         publish_traffic_before_route: bool = False,
         operator_stop: str = "stopped",
+        publish_sim_state: bool = True,
     ):
         super().__init__("fake_autoware", context=context)
         self.speed = 0.0 if never_move else speed_mps
@@ -47,6 +49,7 @@ class FakeAutoware(Node):
         self.stop_without_lidar = stop_without_lidar
         self.stop_without_gnss = stop_without_gnss
         self.gnss_stale_s = gnss_stale_s
+        self.publish_sim_state = publish_sim_state  # false: awsim never sends speed or position
         self.x, self.y = 0.0, 0.0
         self.current_speed = 0.0
         self.goal = None
@@ -57,6 +60,7 @@ class FakeAutoware(Node):
         self.traffic_light_delay_s = traffic_light_delay_s
         self.publish_traffic_before_route = publish_traffic_before_route
         self.route_set_at = None
+        self.mrm_state = MrmState.NORMAL
         self.traffic_after_route_published = False
         self.traffic_pub = self.create_publisher(
             TrafficLightGroupArray, "/perception/traffic_light_recognition/traffic_signals", API_QOS
@@ -68,6 +72,7 @@ class FakeAutoware(Node):
         )
         self.route_pub = self.create_publisher(RouteState, "/api/routing/state", API_QOS)
         self.mode_pub = self.create_publisher(OperationModeState, "/api/operation_mode/state", API_QOS)
+        self.mrm_pub = self.create_publisher(MrmState, "/api/fail_safe/mrm_state", API_QOS)
         self.velocity_pub = self.create_publisher(VelocityReport, VELOCITY_TOPIC, 10)
         self.gnss_pub = self.create_publisher(PoseStamped, GNSS_POSE_TOPIC, 10)
         self.gnss_fault_pub = self.create_publisher(PoseWithCovarianceStamped, GNSS_RAW_TOPIC, qos_profile_sensor_data)
@@ -197,11 +202,21 @@ class FakeAutoware(Node):
         velocity.header.stamp.sec = int(self.sim_time)
         velocity.header.stamp.nanosec = int((self.sim_time % 1) * 1e9)
         velocity.longitudinal_velocity = speed
-        self.velocity_pub.publish(velocity)
+        if self.publish_sim_state:
+            self.velocity_pub.publish(velocity)
         self.clock_pub.publish(Clock(clock=velocity.header.stamp))
 
+        # mrm the way autoware reports it: operating when lidar goes, succeeded once stopped (the next step, this car
+        # stops at once), normal again when lidar is back. sent every step, the adapter only keeps changes
+        if lidar_lost:
+            self.mrm_state = MrmState.MRM_OPERATING if self.mrm_state == MrmState.NORMAL else MrmState.MRM_SUCCEEDED
+        else:
+            self.mrm_state = MrmState.NORMAL
+        behavior = MrmState.NONE if self.mrm_state == MrmState.NORMAL else MrmState.EMERGENCY_STOP
+        self.mrm_pub.publish(MrmState(stamp=velocity.header.stamp, state=self.mrm_state, behavior=behavior))
+
         self.step_count += 1
-        if self.step_count % 20 == 1:  # gnss at 1hz like awsim, starting on the first step
+        if self.publish_sim_state and self.step_count % 20 == 1:  # gnss at 1hz like awsim, starting on the first step
             gnss = PoseStamped()
             gnss.header.stamp = velocity.header.stamp
             gnss.header.frame_id = "map"

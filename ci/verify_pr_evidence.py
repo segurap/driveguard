@@ -25,6 +25,7 @@ VALID_VERDICTS = {
     "fail_off_goal",
     "fail_route_lost",
     "fail_no_stop",
+    "no_sim_data",
     "aborted",
     "error",
     # Uppercase aliases from design document

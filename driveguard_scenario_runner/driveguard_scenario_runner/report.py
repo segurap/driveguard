@@ -23,7 +23,8 @@ def render(result, run_dir):
         f"- Run ID: {result['run_id']}",
         f"- Scenario: {result.get('scenario') or 'Not recorded'}",
         f"- Mode: {result.get('mode') or 'Not recorded'}",
-        f"- Outcome: {result.get('verdict') or 'Not recorded'}",
+        f"- Outcome: {result.get('outcome') or result.get('verdict') or 'Not recorded'}",
+        f"- Verdict: {result.get('verdict') or 'Not recorded'}",
         f"- Explanation: {result.get('reason') or 'No explanation recorded.'}",
         f"- Result evidence: `{run_dir / 'result.json'}`",
         "",
@@ -43,6 +44,12 @@ def render(result, run_dir):
     if unavailable:
         lines += ["", "## Unavailable metrics", ""]
         lines += [f"- `{key}` (No value was recorded for this run.)" for key in unavailable]
+
+    abort = result.get("abort")
+    if abort is not None:
+        if not isinstance(abort, dict):
+            raise ValueError("abort must be a JSON object or null")
+        lines += ["", "## Operator abort", "", "```json", json.dumps(abort, indent=2), "```"]
 
     lines += ["", "## Recorded configuration", "", "```json"]
     lines.append(json.dumps({key: result.get(key) for key in ("stack", "versions", "fault")}, indent=2))

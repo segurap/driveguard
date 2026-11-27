@@ -12,8 +12,30 @@ class Verdict(Enum):
     FAIL_OFF_GOAL = 'fail_off_goal'
     FAIL_ROUTE_LOST = 'fail_route_lost'
     FAIL_NO_STOP = 'fail_no_stop'  # fault runs: didn't stop in time after the fault
+    NO_SIM_DATA = 'no_sim_data'  # the drive ended before awsim sent both speed and position
     ABORTED = 'aborted'
     ERROR = 'error'
+
+
+class Outcome(Enum):
+    # what the spec scores a run as, the verdict says why
+    PASSED = 'passed'
+    FAILED = 'failed'
+    ABORTED = 'aborted'
+    INVALID = 'invalid'
+
+
+OUTCOMES = {
+    Verdict.PASS: Outcome.PASSED,
+    Verdict.FAIL_TIMEOUT: Outcome.FAILED,
+    Verdict.FAIL_STUCK: Outcome.FAILED,
+    Verdict.FAIL_OFF_GOAL: Outcome.FAILED,
+    Verdict.FAIL_ROUTE_LOST: Outcome.FAILED,
+    Verdict.FAIL_NO_STOP: Outcome.FAILED,
+    Verdict.NO_SIM_DATA: Outcome.INVALID,
+    Verdict.ABORTED: Outcome.ABORTED,
+    Verdict.ERROR: Outcome.INVALID,
+}
 
 
 def traveled_m(previous: EgoState, ego: EgoState) -> float:
@@ -48,7 +70,7 @@ class DriveMonitor:
 
         if route == RouteStatus.ARRIVED:
             if self.last is None:
-                return Verdict.PASS
+                return Verdict.NO_SIM_DATA
             if self.arrived_sim_s is None:
                 self.arrived_sim_s = self.last.sim_time_s
             # Position is a 1 Hz fix, so judge where the car stopped from one taken after it arrived. The drive
@@ -62,10 +84,10 @@ class DriveMonitor:
                     return Verdict.FAIL_OFF_GOAL
                 return Verdict.PASS
         elif route == RouteStatus.UNSET:
-            return Verdict.FAIL_ROUTE_LOST
+            return Verdict.FAIL_ROUTE_LOST if self.last is not None else Verdict.NO_SIM_DATA
 
         if wall_s - self.start_wall_s > self.scenario.drive_timeout_s:
-            return Verdict.FAIL_TIMEOUT
+            return Verdict.FAIL_TIMEOUT if self.last is not None else Verdict.NO_SIM_DATA
 
         if self.last is not None and self.last.speed_mps < self.scenario.stuck_speed_mps:
             if self.slow_since_wall_s is None:

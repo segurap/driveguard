@@ -71,13 +71,18 @@ or the presence of a particular signal. You can use the environment launchers fo
 warm-up, then invoke `run.sh --attach`. In normal launch mode the adapter uses
 `autoware_LTerm2` to apply the environment setup automatically.
 
-exit codes: 0 = pass, 1 = stack failed the scenario, 2 = setup error / couldnt run / aborted with Ctrl+C
+exit codes: 0 = passed, 1 = failed (stack failed the scenario), 2 = invalid (setup error / couldnt run / no sim
+data) or aborted with Ctrl+C / SIGTERM
 
-results go in `results/<timestamp>_<scenario>/`: result.json (verdict, reason, metrics, diagnostics, versions +
+results go in `results/<UTC timestamp>_<scenario>/`: result.json (verdict, reason, metrics, diagnostics, versions +
 pins.env), a copy of the scenario, and logs/awsim.log + logs/autoware.log in launch mode.
 
 verdicts: pass, fail_timeout, fail_stuck, fail_off_goal (says arrived but more than arrival_tolerance_m from the
-goal), fail_route_lost, fail_no_stop (fault runs only, see faults), aborted (Ctrl+C), error
+goal), fail_route_lost, fail_no_stop (fault runs only, see faults), no_sim_data (drive ended, by arrival, lost
+route or timeout, before awsim sent speed and position), aborted (Ctrl+C), error
+
+result.json `outcome` is passed / failed / aborted / invalid: pass -> passed, fail_* -> failed,
+aborted -> aborted, no_sim_data and error -> invalid. `verdict` and `reason` say why.
 
 ## stack configurations
 
@@ -119,7 +124,7 @@ these same reports without ROS. For existing run directories:
 
 It first checks the runs are comparable: same scenario definition, same fault settings, same mode,
 and identical AWSIM/map pins. Any mismatch is reported with the differing field and both values, and
-blocks the metric comparison (exit code 2). Runs whose verdict is `error` or `aborted` stay in the
+blocks the metric comparison (exit code 2). Runs whose verdict is `error`, `aborted` or `no_sim_data` stay in the
 report but are excluded from metrics. The two runs must come from *different* stack configurations,
 otherwise it is flagged as not a configuration comparison. Output: `comparison.json`
 (machine-readable findings, metrics, deltas) and `comparison.md` (side-by-side scorecard with
@@ -151,7 +156,7 @@ GNSS loss drops `/sensing/gnss/pose_with_covariance` messages, and message delay
         delay_s: 1
         max_pending: 100
 
-See `scenarios/shinjuku_gnss_loss.yaml` and `scenarios/shinjuku_gnss_delay.yaml`. The new relay uses `/clock`; it preserves message bytes and header stamps and releases queued messages on simulation time. It records the planned window, first and last affected message, removal, delayed releases, counts, and cleanup in `result.json`. Queue overflow, a clock regression, missing clock, missing subscriber, incompatible endpoints, or a bypass produces an error. Pending messages are discarded on cleanup. A run ending before scheduled removal or queue drainage is an error. A new fault without `max_time_to_stop_s` keeps the normal drive verdict; add that optional criterion only when a stop is a justified requirement.
+See `scenarios/shinjuku_gnss_loss.yaml` and `scenarios/shinjuku_gnss_delay.yaml`. The new relay uses `/clock`; it preserves message bytes and header stamps and releases queued messages on simulation time. It records the planned window, first and last affected message, removal, delayed releases, counts, and cleanup in `result.json`. Queue overflow, a clock regression, missing clock, missing subscriber, incompatible endpoints, or a bypass produces an error. Pending messages are discarded on cleanup. A run ending before scheduled removal or queue drainage is an error. A new fault without `max_time_to_stop_s` keeps the normal drive verdict; add that optional criterion only when a stop is a justified requirement. With it, `fault_score` also gets the `fallback_*` timing described under lidar dropout, measured from the first affected message.
 
 ### How message delay works
 
@@ -205,8 +210,11 @@ the run is an error if autoware can still get lidar without going through the ru
 the fault starts.
 
 result.json has:
-- `fault`: the planned window and when scans were really dropped (`dropped_sim_s`)
-- `fault_score`: time to stop and distance driven after the fault, plus the limits it was scored against
+- `fault`: the planned window, when scans were really dropped (`dropped_sim_s`, `injection_error_s` is how late the
+  first one was) and when lidar came back (`restored_sim_s`)
+- `fault_score`: time to stop and distance driven after the fault, plus the limits it was scored against. also when
+  autoware's mrm kicked in and how it ended (`fallback_*`), not part of the verdict. mrm flickers that end on their
+  own are skipped
 - `diagnostics.mrm_events`: what autoware itself did about it (emergency stops etc), not part of the score
 
 ## tests

@@ -2,8 +2,11 @@
 
 import json
 import os
+import signal
 import sys
 import threading
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -49,7 +52,23 @@ def fake_stack(request):
     executor.shutdown()
     thread.join(timeout=5)
     node.destroy_node()
-    rclpy.shutdown(context=context)
+    # sigterm goes through rclpy's own handler too and that shuts this context down, plain shutdown() then raises
+    # 'rcl_shutdown already called'
+    rclpy.try_shutdown(context=context)
+
+
+@pytest.fixture
+def local_time_not_utc():
+    # the container clock is UTC, so without this a run ID in local time would look right
+    old_tz = os.environ.get("TZ")
+    os.environ["TZ"] = "EST+5"  # posix form, 5 h behind UTC with no DST, works without tzdata
+    time.tzset()
+    yield
+    if old_tz is None:
+        del os.environ["TZ"]
+    else:
+        os.environ["TZ"] = old_tz
+    time.tzset()
 
 
 def run(tmp_path, scenario_text=SCENARIO, extra_args=()):
@@ -113,6 +132,7 @@ def test_drive_to_goal_passes(fake_stack, tmp_path):
     code, result, _ = run(tmp_path)
     assert code == 0, result
     assert result["verdict"] == "pass"
+    assert result["outcome"] == "passed"
     assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
     # Timing of the ROS callbacks and monitor polling affects the integrated distance.
     # test_monitor.py checks the exact integral with controlled samples.
@@ -120,12 +140,49 @@ def test_drive_to_goal_passes(fake_stack, tmp_path):
     assert result["metrics"]["final_distance_to_goal_m"] < 1.0
 
 
+def test_run_id_is_a_utc_timestamp_and_scenario_name(fake_stack, tmp_path, local_time_not_utc):
+    before = datetime.now(timezone.utc).replace(microsecond=0)
+    _, result, run_dir = run(tmp_path)
+    after = datetime.now(timezone.utc)
+    assert run_dir.name == result["run_id"]
+    stamp, name = result["run_id"].split("_", 1)
+    assert name == "fake_straight"
+    assert before <= datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc) <= after
+
+
 @pytest.mark.parametrize("fake_stack", [{"reject_route": True}], indirect=True)
 def test_rejected_route_is_a_setup_error(fake_stack, tmp_path):
     code, result, _ = run(tmp_path)
     assert code == 2
     assert result["verdict"] == "error"
+    assert result["outcome"] == "invalid"
     assert "fake planner failure" in result["reason"]
+
+
+@pytest.mark.parametrize("fake_stack", [{"speed_mps": 1.0}], indirect=True)
+def test_interrupted_run_is_aborted(fake_stack, tmp_path):
+    # 100 m at 1 m/s is still driving when the signal comes. SIGTERM because the runner leaves SIGINT ignored
+    # after each run, so Ctrl+C would only reach the first run in this process
+    done = threading.Event()
+
+    def interrupt_once_engaged():
+        # wait for engage, dont guess how long setup takes
+        while not done.wait(0.1):
+            if "autonomous" in fake_stack.calls:
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+
+    interrupt = threading.Thread(target=interrupt_once_engaged, daemon=True)
+    interrupt.start()
+    try:
+        code, result, _ = run(tmp_path)
+    finally:
+        done.set()
+        interrupt.join(timeout=5)
+    assert code == 2
+    assert result["verdict"] == "aborted"
+    assert result["outcome"] == "aborted"
+    assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
 
 
 @pytest.mark.parametrize("fake_stack", [{"never_move": True}], indirect=True)
@@ -133,6 +190,7 @@ def test_vehicle_that_never_moves_is_stuck(fake_stack, tmp_path):
     code, result, _ = run(tmp_path)
     assert code == 1
     assert result["verdict"] == "fail_stuck"
+    assert result["outcome"] == "failed"
 
 
 @pytest.mark.parametrize("fake_stack", [{"never_move": True}], indirect=True)
@@ -193,6 +251,8 @@ def test_lidar_dropout_drops_scans_inside_the_window(fake_stack, tmp_path):
     first_dropped, last_dropped = fault["dropped_sim_s"]
     assert start <= first_dropped < start + 0.1
     assert end - 0.100001 <= last_dropped < end
+    assert 0 <= fault["injection_error_s"] < 0.1  # first scan at or after the planned start, scans every 0.1 s
+    assert end <= fault["restored_sim_s"] < end + 0.1  # next 10hz scan after the window
 
 
 def test_lidar_dropout_where_the_stack_stops_passes(fake_stack, tmp_path):
@@ -206,6 +266,11 @@ def test_lidar_dropout_where_the_stack_stops_passes(fake_stack, tmp_path):
     # executor scheduling. Check a positive, physically bounded distance.
     assert 0 < score["distance_after_fault_m"] <= 35
     assert score["drive_result"] == "pass"
+    # the fake goes to mrm when its last scan (about fault - 0.1) is more than 0.3 s old, so 0.2-0.25 s after the
+    # fault on its 0.05 s steps, and succeeded one step later
+    assert score["fallback_engaged"] is True
+    assert 0.15 <= score["time_to_fallback_s"] <= 0.3
+    assert score["fallback_succeeded_sim_s"] == pytest.approx(score["fallback_started_sim_s"] + 0.05, abs=0.01)
 
 
 @pytest.mark.parametrize("fake_stack", [{"stop_without_lidar": False}], indirect=True)
@@ -213,9 +278,22 @@ def test_lidar_dropout_where_the_stack_keeps_driving_fails(fake_stack, tmp_path)
     code, result, _ = run(tmp_path, LIDAR_DROPOUT)
     assert code == 1
     assert result["verdict"] == "fail_no_stop"
+    assert result["outcome"] == "failed"
     assert result["reason"] == "never stopped after the fault"
     assert result["fault_score"]["time_to_stop_s"] is None
     assert result["fault_score"]["drive_result"] == "pass"  # it still reached the goal
+    assert result["fault_score"]["fallback_engaged"] is False
+    assert result["fault_score"]["time_to_fallback_s"] is None
+
+
+@pytest.mark.parametrize("fake_stack", [{"publish_sim_state": False}], indirect=True)
+def test_arrival_with_no_sim_data_is_invalid(fake_stack, tmp_path):
+    code, result, _ = run(tmp_path)
+    assert code == 2
+    assert result["verdict"] == "no_sim_data"
+    assert result["outcome"] == "invalid"
+    # it did drive, there's just no evidence
+    assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
 
 
 @pytest.mark.parametrize("fake_stack", [{"lidar_from": LIDAR_RAW_TOPIC}], indirect=True)
@@ -230,6 +308,7 @@ def test_fault_that_never_starts_is_an_error(fake_stack, tmp_path):
     code, result, _ = run(tmp_path, LIDAR_DROPOUT.replace("start_after_s: 0.5", "start_after_s: 60"))
     assert code == 2
     assert result["verdict"] == "error"
+    assert result["outcome"] == "invalid"  # the fault test we asked for never happened
     assert "before the fault started" in result["reason"]
     assert result["fault"]["dropped"] == 0
 

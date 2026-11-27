@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 import traceback
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import rclpy
@@ -20,9 +20,9 @@ from .autoware_adapter import DEFAULT_AUTOWARE_DIR, AutowareAdapter
 from .awsim import Awsim, SimulatorError
 from .compare import write_atomically
 from .faults import GNSS_INJECTED_TOPIC, LIDAR_INJECTED_NAME, FaultError, LidarDropout, ScheduledRelay
-from .monitor import DriveMonitor, Verdict
+from .monitor import OUTCOMES, DriveMonitor, Outcome, Verdict
 from .scenario import ScenarioError, load_scenario
-from .scoring import fault_metrics
+from .scoring import fallback_timing, fault_metrics
 from .stack_config import DEFAULT_STACK_CONFIG, StackConfigError, available_configs, commit_matches, load_stack_config
 
 DEFAULT_PINS = Path.home() / "driveguard-env/pins.env"
@@ -83,8 +83,11 @@ def versions(scenario_path: Path, pins_path: Path, autoware_dir=DEFAULT_AUTOWARE
     }
 
 
-def score_fault_run(result, scenario, dropout, monitor, drive_verdict):
+def score_fault_run(result, scenario, dropout, monitor, stack, drive_verdict):
     # a fault run passes or fails on how the car reacted to the fault, not on reaching the goal
+    if drive_verdict == Verdict.NO_SIM_DATA:
+        # no speed or position at all, so theres no reaction to score and the run stays invalid
+        return
     evidence = dropout.report()
     if "first_effect" in evidence:
         if evidence["first_effect"] is not None and (evidence["removal_reason"] != "scheduled" or evidence["pending"]):
@@ -117,6 +120,8 @@ def score_fault_run(result, scenario, dropout, monitor, drive_verdict):
         "distance_after_fault_m": metrics["distance_after_fault_m"],
         "drive_result": drive_verdict.value,  # how the drive ended, just for info
     }
+    # what the stack said it did, next to the score but it doesnt decide the verdict
+    result["fault_score"].update(fallback_timing(stack.fallback_events(), fault_start_s))
 
     time_to_stop_s = metrics["time_to_stop_s"]
     if time_to_stop_s is None:
@@ -206,7 +211,7 @@ def main(argv=None):
         print(f"Bad stack config: {e}", file=sys.stderr)
         return 2
 
-    run_id = f"{datetime.now():%Y%m%d-%H%M%S}_{scenario.name}"
+    run_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{scenario.name}"
     run_dir = args.results_dir / run_id
     try:
         run_dir.mkdir(parents=True)
@@ -222,6 +227,7 @@ def main(argv=None):
         "mode": "attach" if args.attach else "launch",
         "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "versions": versions(args.scenario, args.pins, stack_cfg.autoware_path()),
+        "outcome": Outcome.INVALID.value,
         "verdict": Verdict.ERROR.value,
         "reason": None,
         "metrics": {},
@@ -356,7 +362,7 @@ def main(argv=None):
         if dropout:
             if isinstance(dropout, ScheduledRelay):
                 dropout.check_wiring()
-            score_fault_run(result, scenario, dropout, monitor, verdict)
+            score_fault_run(result, scenario, dropout, monitor, stack, verdict)
     except (SimulatorError, AdapterError, FaultError) as e:
         result["verdict"] = Verdict.ERROR.value
         result["reason"] = str(e)
@@ -419,6 +425,8 @@ def main(argv=None):
         except Exception as exc:
             result["verdict"] = Verdict.ERROR.value
             result["reason"] = f"diagnostics failed: {exc}"
+        # after everything above that can still turn the run into an error
+        result["outcome"] = OUTCOMES[Verdict(result["verdict"])].value
         result["wall_time_s"] = round(time.monotonic() - t0, 1)
         saved = save_result(run_dir, result)
 
@@ -435,10 +443,11 @@ def main(argv=None):
     if not saved:
         return 2
     log(f"Verdict: {result['verdict'].upper()}" + (f" ({result['reason']})" if result["reason"] else ""))
+    log(f"Outcome: {result['outcome'].upper()}")
     log(f"Result: {run_dir / 'result.json'}")
-    if result["verdict"] == Verdict.PASS.value:
+    if result["outcome"] == Outcome.PASSED.value:
         return 0
-    if result["verdict"] == Verdict.ERROR.value or result["verdict"] == Verdict.ABORTED.value:
+    if result["outcome"] == Outcome.ABORTED.value or result["outcome"] == Outcome.INVALID.value:
         return 2
     return 1
 

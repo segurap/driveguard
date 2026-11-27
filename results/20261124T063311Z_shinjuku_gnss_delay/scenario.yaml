@@ -1,0 +1,32 @@
+# The baseline route with a temporary delay on the stack-facing GNSS pose stream.
+# Requires the GNSS relay/remapping described in the package README. The pinned
+# Autoware configuration uses this stream for pose initialization, so delayed
+# messages may not affect driving after initialization.
+name: shinjuku_gnss_delay
+description: Delay stack-facing GNSS pose messages for 10 simulation seconds.
+
+initial_pose:
+  x: 81377.393
+  y: 49916.910
+  z: 41.242
+  yaw: 0.5894
+
+goal:
+  x: 81714.900
+  y: 50093.004
+  z: 41.201
+  yaw: 1.7522
+
+stack_ready_timeout_s: 900   # maximum per readiness stage; return early when ready
+drive_timeout_s: 600
+stuck_timeout_s: 120         # long enough for a red light
+
+faults:
+  - type: message_delay
+    target: gnss         # GNSS pose-with-covariance; "lidar" is the other supported target
+    start_after_s: 30    # start 30 simulation seconds after autonomous engagement
+    duration_s: 10       # delay messages arriving in the following 10 simulation seconds
+    delay_s: 1           # hold each affected message for at least 1 simulation second
+    max_pending: 100     # fail the run if another message would exceed this queue capacity
+    # Optional: max_time_to_stop_s requires a stop within that many simulation
+    # seconds of the first affected message. Without it, use the drive verdict.

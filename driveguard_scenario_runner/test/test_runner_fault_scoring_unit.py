@@ -6,9 +6,12 @@ import types
 
 import pytest
 
-from driveguard_scenario_runner.adapter import EgoState
+from driveguard_scenario_runner.adapter import EgoState, FallbackState
 from driveguard_scenario_runner.fault_policy import FaultPolicy
 from driveguard_scenario_runner.scenario import Fault, Pose2D, Scenario
+
+# a stack that never reports its own fallback, these tests are about the fault evidence
+NO_FALLBACK_STACK = types.SimpleNamespace(fallback_events=list)
 
 
 @pytest.fixture
@@ -80,9 +83,30 @@ def test_runner_scores_new_fault_after_removal(runner, kind, stops, expected):
     monitor = types.SimpleNamespace(samples=samples)
     scenario = Scenario("test", Pose2D(0, 0), stopped_hold_s=1)
     result = {"verdict": "pass", "reason": None}
-    runner.score_fault_run(result, scenario, relay, monitor, runner.Verdict.PASS)
+    runner.score_fault_run(result, scenario, relay, monitor, NO_FALLBACK_STACK, runner.Verdict.PASS)
     assert result["verdict"] == expected
     assert result["fault_score"]["time_to_stop_s"] == (1 if stops else None)
+
+
+def test_runner_times_fallback_from_first_affected_gnss_message(runner):
+    # planned start is 1.0 but the first gnss message in the window only arrives at 1.4 (1 hz fixes)
+    policy = FaultPolicy("gnss_loss", 1, 2)
+    policy.arm(0)
+    policy.process(b"affected", 1.4, 101.4)
+    policy.tick(3, 103)
+    policy.process(b"recovered", 3, 103)
+    relay = types.SimpleNamespace(fault=Fault("gnss_loss", 1, 2, max_time_to_stop_s=2), report=policy.report)
+    stack = types.SimpleNamespace(
+        fallback_events=lambda: [(1.6, FallbackState.OPERATING), (2.5, FallbackState.SUCCEEDED),
+                                 (4.0, FallbackState.NORMAL)])
+    monitor = types.SimpleNamespace(samples=[EgoState(float(t), 0, 0, 0, float(t)) for t in range(5)])
+    result = {"verdict": "pass", "reason": None}
+    runner.score_fault_run(result, Scenario("test", Pose2D(0, 0), stopped_hold_s=1), relay, monitor, stack,
+                           runner.Verdict.PASS)
+    score = result["fault_score"]
+    assert score["fault_start_sim_s"] == 1.4
+    assert score["time_to_fallback_s"] == 0.2  # 1.6 - 1.4, not 0.6 from the planned start
+    assert score["fallback_succeeded_sim_s"] == 2.5
 
 
 @pytest.mark.parametrize("kind", ["gnss_loss", "message_delay"])
@@ -90,24 +114,38 @@ def test_runner_rejects_fault_that_did_not_finish(runner, kind):
     relay = types.SimpleNamespace(fault=Fault(kind, 1, 2), report=lambda: evidence_for(kind, complete=False))
     result = {"verdict": "pass", "reason": None}
     runner.score_fault_run(result, Scenario("test", Pose2D(0, 0)), relay,
-                           types.SimpleNamespace(samples=[]), runner.Verdict.PASS)
+                           types.SimpleNamespace(samples=[]), NO_FALLBACK_STACK, runner.Verdict.PASS)
     assert result["verdict"] == "error"
     assert "before fault removal" in result["reason"]
+
+
+def test_fault_run_without_sim_data_stays_invalid(runner):
+    # the fault happened but awsim sent no speed or position, an empty sample list isnt "never stopped"
+    fault = Fault("gnss_loss", 1, 2, max_time_to_stop_s=2)
+    relay = types.SimpleNamespace(fault=fault, report=lambda: evidence_for("gnss_loss"))
+    result = {"verdict": "no_sim_data", "reason": "no_sim_data"}
+    runner.score_fault_run(result, Scenario("test", Pose2D(0, 0)), relay,
+                           types.SimpleNamespace(samples=[]), NO_FALLBACK_STACK, runner.Verdict.NO_SIM_DATA)
+    assert result["verdict"] == "no_sim_data"
+    assert "fault_score" not in result
 
 
 def test_runner_preserves_drive_failure_without_stop_criterion(runner):
     relay = types.SimpleNamespace(fault=Fault("gnss_loss", 1, 2), report=lambda: evidence_for("gnss_loss"))
     result = {"verdict": "fail_stuck", "reason": "fail_stuck"}
     runner.score_fault_run(result, Scenario("test", Pose2D(0, 0)), relay,
-                           types.SimpleNamespace(samples=[]), runner.Verdict.FAIL_STUCK)
+                           types.SimpleNamespace(samples=[]), NO_FALLBACK_STACK, runner.Verdict.FAIL_STUCK)
     assert result["verdict"] == "fail_stuck"
     assert result["fault_score"]["drive_result"] == "fail_stuck"
 
 
 @pytest.mark.parametrize("bad_wiring", [False, True])
 @pytest.mark.parametrize("traffic_required", [True, False])
+# an error the relay thread hit, only seen when the runner checks after closing it: the verdict turns to error after
+# the drive passed, so the outcome has to be worked out after that check
+@pytest.mark.parametrize("relay_error", [None, "delay queue overflow"])
 def test_runner_main_closes_relay_on_success_and_setup_error(
-        runner, monkeypatch, tmp_path, bad_wiring, traffic_required):
+        runner, monkeypatch, tmp_path, bad_wiring, traffic_required, relay_error):
     events = []
 
     class Relay:
@@ -125,7 +163,10 @@ def test_runner_main_closes_relay_on_success_and_setup_error(
 
         def arm(self, sim_s): events.append("armed")
         def progress(self): return 1, True
-        def close(self): events.append("closed")
+
+        def close(self):
+            events.append("closed")
+            self.error = relay_error
 
         def report(self):
             result = evidence_for("gnss_loss")
@@ -186,8 +227,10 @@ def test_runner_main_closes_relay_on_success_and_setup_error(
     exit_code = runner.main([str(path), "--attach", "--results-dir", str(tmp_path / "results")])
     import json
     result = json.loads(next((tmp_path / "results").iterdir()).joinpath("result.json").read_text())
-    assert exit_code == (2 if bad_wiring else 0)
-    assert result["verdict"] == ("error" if bad_wiring else "pass")
+    invalid = bad_wiring or relay_error is not None
+    assert exit_code == (2 if invalid else 0)
+    assert result["verdict"] == ("error" if invalid else "pass")
+    assert result["outcome"] == ("invalid" if invalid else "passed")
     assert result["fault"]["closed"]
     assert result["stack"]["name"] == "autoware-a"
     assert events.index("executor stopped") < events.index("closed") < events.index("stack stopped")
@@ -229,7 +272,7 @@ def test_runner_rejects_missed_fault(runner):
     relay = types.SimpleNamespace(fault=Fault("gnss_loss", 10, 2), report=policy.report)
     result = {"verdict": "pass", "reason": None}
     runner.score_fault_run(result, Scenario("test", Pose2D(0, 0)), relay,
-                           types.SimpleNamespace(samples=[]), runner.Verdict.PASS)
+                           types.SimpleNamespace(samples=[]), NO_FALLBACK_STACK, runner.Verdict.PASS)
     assert result["verdict"] == "error"
     assert "before the fault started" in result["reason"]
 
@@ -258,7 +301,7 @@ def test_legacy_lidar_scoring_still_uses_first_dropped_scan(runner):
                                              for t, speed in enumerate(speeds)])
     result = {"verdict": "pass", "reason": None}
     runner.score_fault_run(result, Scenario("test", Pose2D(0, 0), stopped_hold_s=1), relay,
-                           monitor, runner.Verdict.PASS)
+                           monitor, NO_FALLBACK_STACK, runner.Verdict.PASS)
     assert result["verdict"] == "pass"
     assert result["fault_score"]["fault_start_sim_s"] == 1
     assert result["fault_score"]["time_to_stop_s"] == 1
