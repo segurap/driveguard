@@ -66,6 +66,7 @@ jobs:
           result=0
           python3 -m ci.nightly_baseline \
             --commit "$GITHUB_SHA" --output-dir nightly-report \
+            --repository-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --coverage-json nightly-report/coverage.json \
             --fake-coverage-json nightly-report/coverage-fake-stack.json \
             --offline-outcome "$OFFLINE_OUTCOME" --fake-outcome "$FAKE_OUTCOME" || result=$?
