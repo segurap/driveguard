@@ -161,8 +161,7 @@ def test_rejected_route_is_a_setup_error(fake_stack, tmp_path):
 
 @pytest.mark.parametrize("fake_stack", [{"speed_mps": 1.0}], indirect=True)
 def test_interrupted_run_is_aborted(fake_stack, tmp_path):
-    # 100 m at 1 m/s is still driving when the signal comes. SIGTERM because the runner leaves SIGINT ignored
-    # after each run, so Ctrl+C would only reach the first run in this process
+    # At 1 m/s the fake vehicle is still driving when SIGTERM arrives.
     done = threading.Event()
 
     def interrupt_once_engaged():
@@ -182,7 +181,7 @@ def test_interrupted_run_is_aborted(fake_stack, tmp_path):
     assert code == 2
     assert result["verdict"] == "aborted"
     assert result["outcome"] == "aborted"
-    assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
+    assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous", "operator_stop"]
 
 
 @pytest.mark.parametrize("fake_stack", [{"never_move": True}], indirect=True)
