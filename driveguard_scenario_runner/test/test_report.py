@@ -23,6 +23,24 @@ def test_report_distinguishes_outcome_verdict_and_observed_abort(tmp_path):
     assert "## Operator abort" not in markdown
 
 
+@pytest.mark.parametrize("verdict,outcome", [
+    ("pass", "passed"),
+    ("fail_stuck", "failed"),
+    ("no_sim_data", "invalid"),
+    ("aborted", "aborted"),
+    ("future_verdict", "Not recorded"),
+])
+def test_report_maps_archived_verdict_to_outcome(tmp_path, verdict, outcome):
+    markdown = report.render({"run_id": "archived", "verdict": verdict}, tmp_path)
+    assert f"- Outcome: {outcome}\n" in markdown
+    assert f"- Verdict: {verdict}\n" in markdown
+
+
+def test_report_preserves_explicit_outcome(tmp_path):
+    markdown = report.render({"run_id": "recorded", "verdict": "pass", "outcome": "invalid"}, tmp_path)
+    assert "- Outcome: invalid\n" in markdown
+
+
 def test_report_explains_unavailable_metrics(tmp_path, capsys):
     result = {"run_id": "example", "metrics": {"max_speed_mps": 4}}
     (tmp_path / "result.json").write_text(json.dumps(result), encoding="utf-8")
