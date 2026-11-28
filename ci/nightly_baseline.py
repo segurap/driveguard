@@ -53,6 +53,7 @@ def variant_key(result):
 
 def collect_runs(results_dir):
     histories = {}
+    qualification = []
     problems = []
     for result_path in sorted(results_dir.rglob("result.json")):
         try:
@@ -66,6 +67,13 @@ def collect_runs(results_dir):
             if result["run_id"] != result_path.parent.name or result["scenario"] != run["scenario"]["name"]:
                 raise ValueError("run ID or scenario disagrees with retained evidence")
             stamp = run_time(result)
+            if result_path.relative_to(results_dir).parts[0] == "qualification":
+                qualification.append({
+                    "scenario": result["scenario"], "variant": variant[0], "autoware_commit": variant[1],
+                    "run_id": result["run_id"], "verdict": result.get("verdict"),
+                    "abort": result.get("abort"), "result_path": str(result_path),
+                })
+                continue
             key = (result["scenario"], *variant)
             run["performance_metrics"] = run_metrics(run)
             histories.setdefault(key, {})[result["run_id"]] = (stamp, run)
@@ -74,7 +82,7 @@ def collect_runs(results_dir):
     return {
         key: sorted(runs.values(), key=lambda entry: (entry[0], entry[1]["dir"]), reverse=True)
         for key, runs in histories.items()
-    }, problems
+    }, qualification, problems
 
 
 def performance_metric(run):
@@ -385,7 +393,7 @@ def evidence_link(report, label, path):
             path = Path(path).relative_to(Path.cwd()).as_posix()
         except ValueError:
             return f"`{path}`"
-    return f"[{label}]({report['repository_url']}/blob/{report['commit']}/{quote(path)})"
+    return f"[{label}]({report['repository_url']}/blob/{report['commit']}/{quote(Path(path).as_posix())})"
 
 
 def metric_tables(snapshots, columns, delta_allowed=False, delta_label=None, delta_indices=(1, 0)):
@@ -535,6 +543,14 @@ def render_summary(report):
         lines.extend(["", *history_details(report["run_history"])])
     else:
         lines += ["## Latest, prior and best retained", "", "No retained run histories.", ""]
+    if report["qualification_runs"]:
+        lines += ["## Qualification runs", ""]
+        for run in report["qualification_runs"]:
+            link = evidence_link(report, run["run_id"], run["result_path"])
+            abort = run["abort"]
+            stop = f" · stop outcome: {abort['outcome']}" if isinstance(abort, dict) and abort.get("outcome") else ""
+            lines.append(f"- {run['scenario']} / {run['variant']} · {run['verdict']}{stop} · {link}")
+        lines.append("")
     lines += [
         "## Autoware configurations, metric definitions, and evidence audits", "",
         "The evidence guides describe the configurations, each metric and its source, and how to interpret "
@@ -561,7 +577,7 @@ def main():
     parser.add_argument("--offline-outcome", default="not reported")
     parser.add_argument("--fake-outcome", default="not reported")
     args = parser.parse_args()
-    histories, problems = collect_runs(args.results_dir)
+    histories, qualification, problems = collect_runs(args.results_dir)
     scenarios = sorted({key[0] for key in histories})
     variants = sorted({key[1:] for key in histories})
     audits = velocity_audits(args.results_dir, problems)
@@ -582,6 +598,7 @@ def main():
         "test_outcomes": {"Non-ROS": args.offline_outcome, "Fake Autoware": args.fake_outcome},
         "matrix": [],
         "run_history": [],
+        "qualification_runs": qualification,
         "benchmarks": [],
         "comparisons": [],
         "problems": problems,

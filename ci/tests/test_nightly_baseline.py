@@ -235,6 +235,34 @@ def test_scorecard_uses_latest_passing_run_and_preserves_latest_history(tmp_path
     assert "| Simulated drive time | s | 130 | 140 | +10 |" in text
 
 
+def test_qualification_abort_does_not_replace_latest_regression(tmp_path, monkeypatch):
+    results = tmp_path / "results"
+    passing = write_retained_run(results, "20261128T150607Z", variant="b", stop_s=3.58)
+    aborted = write_retained_run(results / "qualification", "20261128T162023Z",
+                                 variant="b", verdict="aborted", stop_s=3.58)
+    result_path = results / "qualification" / aborted / "result.json"
+    result = json.loads(result_path.read_text())
+    result_path.write_text(json.dumps(result | {"abort": {"outcome": "stopped"}}))
+    output = tmp_path / "report"
+    monkeypatch.setattr(sys, "argv", [
+        "nightly", "--commit", "test-commit", "--results-dir", str(results), "--output-dir", str(output),
+    ])
+
+    assert nightly_baseline.main() == 0
+    report = json.loads((output / "baseline.json").read_text())
+    row, = report["matrix"]
+    history, = report["run_history"]
+    qualification, = report["qualification_runs"]
+    assert row["run_id"] == history["latest"]["run_id"] == passing
+    assert history["prior"] is None
+    assert qualification["run_id"] == aborted
+    assert qualification["verdict"] == "aborted"
+    assert qualification["abort"]["outcome"] == "stopped"
+    summary, separate = (output / "baseline.md").read_text(encoding="utf-8").split("## Qualification runs")
+    assert aborted not in summary
+    assert aborted in separate and "stop outcome: stopped" in separate
+
+
 def test_stop_record_requires_matching_pre_fault_motion_audit(tmp_path):
     results = tmp_path / "results"
     older = write_retained_run(results, "20261124T010000Z", stop_s=3.55)
@@ -248,7 +276,7 @@ def test_stop_record_requires_matching_pre_fault_motion_audit(tmp_path):
             "run_id": run_id, "fault_onset_sim_s": 90, "scored_time_to_stop_s": stop_s, "stop_threshold_mps": 0.1,
             "last_pre_fault_sample": {"speed_mps": speed, "relative_s": -0.02},
         }))
-    history, problems = nightly_baseline.collect_runs(results)
+    history, _, problems = nightly_baseline.collect_runs(results)
     audits = nightly_baseline.velocity_audits(results, problems)
     (scenario, *variant), entries = next(iter(history.items()))
     summary = nightly_baseline.summarize_run_history(scenario, variant, entries, audits)
@@ -305,7 +333,7 @@ def test_repeatability_preserves_descriptive_spread_and_requires_seed_evidence(t
         result["versions"]["driveguard"] = "abc1234"
         result["seeds"] = {"awsim_traffic": 42}
         result_path.write_text(json.dumps(result))
-    histories, problems = nightly_baseline.collect_runs(results)
+    histories, _, problems = nightly_baseline.collect_runs(results)
     assert not problems
     entries, = histories.values()
     assessment = nightly_baseline.repeatability(entries[0][1], entries, "drive_sim_time_s")
