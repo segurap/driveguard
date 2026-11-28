@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from .compare import METRIC_ROWS, write_atomically
+from .monitor import OUTCOMES, Verdict
 
 
 def render(result, run_dir):
@@ -16,6 +17,14 @@ def render(result, run_dir):
             raise ValueError(f"{section} must be a JSON object or null")
         sections[section] = values or {}
 
+    verdict = result.get("verdict")
+    outcome = result.get("outcome")
+    if not outcome:
+        try:
+            outcome = OUTCOMES[Verdict(verdict)].value
+        except ValueError:
+            outcome = "Not recorded"
+
     unavailable = []
     lines = [
         "# DriveGuard run report",
@@ -23,8 +32,8 @@ def render(result, run_dir):
         f"- Run ID: {result['run_id']}",
         f"- Scenario: {result.get('scenario') or 'Not recorded'}",
         f"- Mode: {result.get('mode') or 'Not recorded'}",
-        f"- Outcome: {result.get('outcome') or result.get('verdict') or 'Not recorded'}",
-        f"- Verdict: {result.get('verdict') or 'Not recorded'}",
+        f"- Outcome: {outcome}",
+        f"- Verdict: {verdict or 'Not recorded'}",
         f"- Explanation: {result.get('reason') or 'No explanation recorded.'}",
         f"- Result evidence: `{run_dir / 'result.json'}`",
         "",

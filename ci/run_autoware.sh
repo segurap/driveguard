@@ -57,6 +57,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --rviz              Show RViz visualization"
             echo "  --attach            Use already running AWSIM and Autoware instances"
             echo "  --help, -h          Show this help message"
+            echo "  DRIVEGUARD_AUTOWARE_SETUP selects an alternate Autoware install/setup.bash."
             echo ""
             echo "Examples:"
             echo "  ./ci/run_autoware.sh"
