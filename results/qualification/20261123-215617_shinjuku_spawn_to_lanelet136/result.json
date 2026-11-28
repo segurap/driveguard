@@ -1,0 +1,65 @@
+{
+  "run_id": "20261123-215617_shinjuku_spawn_to_lanelet136",
+  "scenario": "shinjuku_spawn_to_lanelet136",
+  "mode": "launch",
+  "started_at": "2026-11-23T21:56:17+00:00",
+  "versions": {
+    "driveguard": null,
+    "autoware": "5b27e88",
+    "pins": {
+      "AUTOWARE_COMMIT": "5b27e88e84683deb4afaf0aa917f80082a608871",
+      "CENTERPOINT_REVISION": "v3.0",
+      "AWSIM_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.1/AWSIM-Demo-Lightweight.zip",
+      "AWSIM_SHA256": "ed44242d0c38edb9d0113385bf3381a2ac2316ec031de3e9853a061cbfaee328",
+      "MAP_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.0/Shinjuku-Map.zip",
+      "MAP_SHA256": "f545e05d5ff3df2c7f51c57a8252003bee5777c055482e04dface02b93b579be"
+    },
+    "autoware_patches": [
+      "core/autoware_core/0001-ekf-empty-queue-diagnostics.patch",
+      "launcher/autoware_launch/0001-adapi-diag-timeouts.patch",
+      "launcher/autoware_launch/0002-driveguard-lidar-input.patch"
+    ]
+  },
+  "verdict": "aborted",
+  "reason": "interrupted (abort_run request)",
+  "metrics": {
+    "drive_sim_time_s": 1.601,
+    "distance_traveled_m": 0.01,
+    "max_speed_mps": 0.09,
+    "final_distance_to_goal_m": 379.96
+  },
+  "diagnostics": {
+    "operation_mode": 1,
+    "autoware_control_enabled": true,
+    "localization_state": 3,
+    "mrm_events": [
+      {
+        "sim_s": 83.67,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 84.89,
+        "state": 1,
+        "behavior": 1
+      }
+    ]
+  },
+  "fault": null,
+  "stack": {
+    "name": "autoware-b",
+    "autoware_dir": "/home/dev/autoware-b",
+    "autoware_commit": "5b27e88",
+    "expected_commit": "5b27e88e84683deb4afaf0aa917f80082a608871",
+    "commit_match": true
+  },
+  "abort": {
+    "requested_at": "2026-11-23T22:08:03.015999+00:00",
+    "outcome": "stopped",
+    "stop_requested_at": "2026-11-23T22:08:03.016062+00:00",
+    "speed_threshold_mps": 0.1,
+    "hold_s": 2.0,
+    "timeout_s": 15.0
+  },
+  "wall_time_s": 707.3
+}

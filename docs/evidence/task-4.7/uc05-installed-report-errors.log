@@ -1,0 +1,16 @@
+Starting >>> driveguard_scenario_runner
+Finished <<< driveguard_scenario_runner [0.97s]
+
+Summary: 1 package finished [1.67s]
+driveguard_scenario_runner compare_runs
+driveguard_scenario_runner report_run
+driveguard_scenario_runner run_scenario
+| max_speed_mps | 4.27 | m/s |
+- Outcome: pass
+No matching result available: /tmp/driveguard-uc05.wRWV5B/missing-run/result.json
+Missing selection exit code: 2
+Cannot export run report: [Errno 17] File exists: 'results/20261122-155530_shinjuku_spawn_to_lanelet136/result.json'
+Blocked export exit code: 2
+results/20261122-155530_shinjuku_spawn_to_lanelet136/result.json: OK
+Installed report: /tmp/driveguard-uc05.wRWV5B/report/run-report.md
+Exit code: 0

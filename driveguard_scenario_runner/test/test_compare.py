@@ -116,7 +116,7 @@ def test_same_stack_is_not_a_configuration_comparison(tmp_path):
     assert any("same stack configuration" in f["message"] for f in comparison["findings"])
 
 
-@pytest.mark.parametrize("verdict", ["error", "aborted", "no_sim_data"])  # every verdict whose outcome isnt scored
+@pytest.mark.parametrize("verdict", ["error", "aborted", "no_sim_data"])
 def test_invalid_run_is_excluded_from_metrics_but_reported(tmp_path, verdict):
     a = make_run(tmp_path, "a", STACK_A)
     b = make_run(tmp_path, "b", STACK_B, verdict=verdict)
@@ -124,9 +124,35 @@ def test_invalid_run_is_excluded_from_metrics_but_reported(tmp_path, verdict):
     assert code == 0  # conditions are equivalent; validity is reported separately
     assert comparison["comparable"] is True
     assert comparison["runs"]["b"]["valid"] is False
+    assert comparison["runs"]["b"]["verdict"] == verdict
     assert comparison["metrics"] == []
     assert any(f["field"] == "verdict.b" for f in comparison["findings"])
     assert "No metric comparison" in markdown
+    assert f"| Verdict | pass | {verdict} |" in markdown
+
+
+def test_export_explains_metrics_missing_from_both_runs(tmp_path):
+    a = make_run(tmp_path, "a", STACK_A, metrics={"drive_sim_time_s": 140, "max_speed_mps": 4})
+    b = make_run(tmp_path, "b", STACK_B, metrics={"drive_sim_time_s": 150})
+
+    code, report, markdown = run_main(tmp_path, a, b)
+
+    assert code == 0
+    assert report["comparable"]
+    assert all(run["valid"] for run in report["runs"].values())
+    metrics = {row["metric"]: row for row in report["metrics"]}
+    assert metrics["drive_sim_time_s"]["b_minus_a"] == 10
+    assert metrics["max_speed_mps"]["b"] is None
+    assert metrics["max_speed_mps"]["b_minus_a"] is None
+    assert set(metrics) == {"drive_sim_time_s", "max_speed_mps"}
+    reason = "No value was recorded in either run."
+    assert report["unavailable_metrics"] == [
+        {"metric": "distance_traveled_m", "reason": reason},
+        {"metric": "final_distance_to_goal_m", "reason": reason},
+    ]
+    assert "| max_speed_mps | m/s | 4 | n/a | n/a |" in markdown
+    assert "## Unavailable metrics" in markdown
+    assert f"- `distance_traveled_m` ({reason})" in markdown
 
 
 def test_different_driveguard_revisions_warn_but_compare(tmp_path):

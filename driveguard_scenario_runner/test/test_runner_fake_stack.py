@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from fake_autoware import FakeAutoware  # noqa: E402
 
 from driveguard_scenario_runner import runner  # noqa: E402
+from driveguard_scenario_runner import abort  # noqa: E402
 from driveguard_scenario_runner.faults import LIDAR_RAW_TOPIC  # noqa: E402
 
 SCENARIO = """
@@ -70,12 +71,61 @@ def local_time_not_utc():
     time.tzset()
 
 
-def run(tmp_path, scenario_text=SCENARIO):
+def run(tmp_path, scenario_text=SCENARIO, extra_args=()):
     scenario = tmp_path / "fake_straight.yaml"
     scenario.write_text(scenario_text)
-    code = runner.main([str(scenario), "--attach", "--results-dir", str(tmp_path / "results"), "--awsim-timeout", "10"])
+    code = runner.main([str(scenario), "--attach", "--results-dir", str(tmp_path / "results"),
+                        "--awsim-timeout", "10", *extra_args])
     (run_dir,) = (tmp_path / "results").iterdir()
     return code, json.loads((run_dir / "result.json").read_text()), run_dir
+
+
+@pytest.mark.parametrize("fake_stack", [
+    {"operator_stop": "stopped", "speed_mps": 5},
+    {"operator_stop": "timed_out", "speed_mps": 5},
+    {"operator_stop": "interface_unavailable", "speed_mps": 5},
+], indirect=True)
+def test_operator_abort_records_stop_outcome(fake_stack, tmp_path, monkeypatch):
+    original_update = runner.DriveMonitor.update
+
+    def interrupt_while_moving(self, wall_s, route_status, ego):
+        if ego and ego.speed_mps > 0.1 and "autonomous" in fake_stack.calls:
+            runner.signal.raise_signal(runner.signal.SIGINT)
+        return original_update(self, wall_s, route_status, ego)
+
+    monkeypatch.setattr(runner.DriveMonitor, "update", interrupt_while_moving)
+    code, result, _ = run(tmp_path, SCENARIO + "stopped_hold_s: 0.2\n",
+                          ("--abort-stop-timeout", "2"))
+
+    assert code == 2
+    assert result["verdict"] == "aborted"
+    assert result["abort"]["requested_at"]
+    assert result["abort"]["outcome"] == fake_stack.operator_stop
+    assert ("operator_stop" in fake_stack.calls) == (fake_stack.operator_stop != "interface_unavailable")
+
+
+def test_abort_command_reports_no_active_run(monkeypatch, capsys):
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(100 + os.getpid() % 100))
+
+    assert abort.main(["no-active-run-test"]) == 2
+    assert "No active run to abort in this ROS domain" in capsys.readouterr().err
+
+
+def test_operator_abort_before_engagement_reports_no_active_drive(fake_stack, tmp_path, monkeypatch, capsys):
+    def interrupt_before_engagement(adapter, goal):
+        runner.signal.raise_signal(runner.signal.SIGINT)
+
+    monkeypatch.setattr(runner.AutowareAdapter, "set_goal", interrupt_before_engagement)
+    code, result, _ = run(tmp_path)
+
+    assert code == 2
+    assert result["verdict"] == "aborted"
+    assert result["abort"]["outcome"] == "not_engaged"
+    assert "No active drive to abort" in result["abort"]["reason"]
+    assert "No active drive to abort" in capsys.readouterr().out
+    assert "stop_requested_at" not in result["abort"]
+    assert "autonomous" not in fake_stack.calls
+    assert "operator_stop" not in fake_stack.calls
 
 
 def test_drive_to_goal_passes(fake_stack, tmp_path):
@@ -111,8 +161,7 @@ def test_rejected_route_is_a_setup_error(fake_stack, tmp_path):
 
 @pytest.mark.parametrize("fake_stack", [{"speed_mps": 1.0}], indirect=True)
 def test_interrupted_run_is_aborted(fake_stack, tmp_path):
-    # 100 m at 1 m/s is still driving when the signal comes. SIGTERM because the runner leaves SIGINT ignored
-    # after each run, so Ctrl+C would only reach the first run in this process
+    # At 1 m/s the fake vehicle is still driving when SIGTERM arrives.
     done = threading.Event()
 
     def interrupt_once_engaged():
@@ -132,7 +181,7 @@ def test_interrupted_run_is_aborted(fake_stack, tmp_path):
     assert code == 2
     assert result["verdict"] == "aborted"
     assert result["outcome"] == "aborted"
-    assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
+    assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous", "operator_stop"]
 
 
 @pytest.mark.parametrize("fake_stack", [{"never_move": True}], indirect=True)
@@ -141,6 +190,48 @@ def test_vehicle_that_never_moves_is_stuck(fake_stack, tmp_path):
     assert code == 1
     assert result["verdict"] == "fail_stuck"
     assert result["outcome"] == "failed"
+
+
+@pytest.mark.parametrize("fake_stack", [{"never_move": True}], indirect=True)
+def test_drive_timeout_is_saved_in_result(fake_stack, tmp_path):
+    scenario = SCENARIO.replace("drive_timeout_s: 20", "drive_timeout_s: 0.5")
+
+    code, result, _ = run(tmp_path, scenario)
+
+    assert code == 1, result
+    assert result["verdict"] == "fail_timeout"
+    assert result["reason"] == "fail_timeout"
+    assert result["metrics"]["max_speed_mps"] == 0
+
+
+def test_result_write_failure_reports_error_and_cleans_up(fake_stack, tmp_path, monkeypatch, capsys):
+    original_write = runner.write_atomically
+    original_stop = runner.Awsim.stop
+    stopped = []
+
+    def block_result_path(path, text):
+        path.mkdir()
+        original_write(path, text)
+
+    def record_stop(sim):
+        original_stop(sim)
+        stopped.append(True)
+
+    monkeypatch.setattr(runner, "write_atomically", block_result_path)
+    monkeypatch.setattr(runner.Awsim, "stop", record_stop)
+    scenario = tmp_path / "scenario.yaml"
+    scenario.write_text(SCENARIO)
+    results = tmp_path / "results"
+
+    assert runner.main([str(scenario), "--attach", "--results-dir", str(results)]) == 2
+    output = capsys.readouterr()
+    assert "Cannot save run result" in output.err
+    assert "Result:" not in output.out and "Verdict: PASS" not in output.out
+    assert stopped == [True]
+    (run_dir,) = results.iterdir()
+    assert (run_dir / "scenario.yaml").is_file()
+    assert not (run_dir / "result.json").is_file()
+    assert not list(run_dir.glob("result.json?*"))
 
 
 def test_lidar_dropout_drops_scans_inside_the_window(fake_stack, tmp_path):
@@ -228,6 +319,24 @@ def test_required_traffic_lights_arrive_before_engage(fake_stack, tmp_path):
     assert fake_stack.calls == ["initialize", "set_route", "traffic_signals", "autonomous"]
 
 
+def test_missing_lidar_timing_evidence_is_saved_as_error(fake_stack, tmp_path, monkeypatch):
+    original_arm = runner.arm_fault
+
+    def arm_without_velocity_timestamp(dropout, sim):
+        monkeypatch.setattr(sim, "sim_time_s", lambda: None)
+        original_arm(dropout, sim, timeout_s=0)
+
+    monkeypatch.setattr(runner, "arm_fault", arm_without_velocity_timestamp)
+    code, result, _ = run(tmp_path, LIDAR_DROPOUT)
+
+    assert code == 2, result
+    assert result["verdict"] == "error"
+    assert "no simulator velocity timestamp" in result["reason"]
+    assert result["metrics"] == {}
+    assert result.get("fault_score") is None
+    assert result["fault"]["dropped"] == 0
+
+
 @pytest.mark.parametrize("fake_stack", [{"traffic_light_delay_s": None},
                                         {"traffic_light_delay_s": None, "publish_traffic_before_route": True}],
                          indirect=True)
@@ -253,6 +362,41 @@ def test_gnss_fault_completes_and_cleans_up(fake_stack, tmp_path, fault):
     assert result["fault"]["removal_reason"] == "scheduled"
     assert result["fault"]["closed"] is True
     assert result["fault"]["dropped"] + result["fault"]["delayed"] > 0
+
+
+def test_operator_abort_deactivates_active_fault_before_stop(fake_stack, tmp_path, monkeypatch):
+    original_progress = runner.ScheduledRelay.progress
+    original_request_stop = runner.AutowareAdapter.request_stop
+    active_relay = None
+
+    def interrupt_active_fault(relay):
+        nonlocal active_relay
+        dropped, ended = original_progress(relay)
+        if dropped > 0 and not ended:
+            active_relay = relay
+            runner.signal.raise_signal(runner.signal.SIGINT)
+        return dropped, ended
+
+    def check_deactivation_then_request_stop(adapter, timeout_s):
+        assert active_relay is not None
+        fault = active_relay.report()
+        assert fault["closed"] and fault["pending"] == 0
+        assert fault["removal_reason"] == "cleanup"
+        assert not active_relay.closed  # The relay still forwards sensor messages.
+        original_request_stop(adapter, timeout_s)
+
+    monkeypatch.setattr(runner.ScheduledRelay, "progress", interrupt_active_fault)
+    monkeypatch.setattr(runner.AutowareAdapter, "request_stop", check_deactivation_then_request_stop)
+    scenario = (SCENARIO + "stopped_hold_s: 0.2\nfaults:\n"
+                "  - {type: gnss_loss, start_after_s: 0.1, duration_s: 20}\n")
+    code, result, _ = run(tmp_path, scenario, ("--abort-stop-timeout", "2"))
+
+    assert code == 2 and result["verdict"] == "aborted", result
+    assert result["abort"]["outcome"] == "stopped", result
+    assert "operator_stop" in fake_stack.calls
+    fault = result["fault"]
+    assert fault["first_effect"] is not None and fault["dropped"] > 0
+    assert fault["removal"]["sim_s"] < fault["window_sim_s"][1]
 
 
 @pytest.mark.parametrize("fake_stack,expected", [

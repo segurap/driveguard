@@ -36,6 +36,29 @@ def runner(monkeypatch):
     return runner_module
 
 
+@pytest.mark.parametrize("updates, expected", [
+    ({1: (1, 0), 2: (4, 0)}, "timed_out"),
+    ({1: (1, 0), 2: (1.5, 0), 3: (2, 0), 13: (2.5, 0), 14: (3, 0)}, "timed_out"),
+    ({1: (1, 0), 2: (4, 0), 3: (4.5, 0), 4: (5, 0), 5: (5.5, 0), 6: (6, 0)}, "stopped"),
+])
+def test_abort_stop_requires_continuous_velocity_updates(runner, monkeypatch, updates, expected):
+    poll = 0
+    sample = (0, 5)
+
+    def sleep(_duration):
+        nonlocal poll, sample
+        poll += 1
+        sample = updates.get(poll, sample)
+
+    monkeypatch.setattr(runner, "time", types.SimpleNamespace(
+        monotonic=lambda: poll / 10, sleep=sleep,
+    ))
+    sim = types.SimpleNamespace(speed_sample=lambda: sample)
+    scenario = Scenario("test", Pose2D(0, 0), stopped_hold_s=2)
+
+    assert runner.observe_abort_stop(sim, scenario, timeout_s=3) == expected
+
+
 def evidence_for(kind, complete=True):
     policy = FaultPolicy(kind, 1, 2, delay_s=1 if kind == "message_delay" else 0)
     policy.arm(0)

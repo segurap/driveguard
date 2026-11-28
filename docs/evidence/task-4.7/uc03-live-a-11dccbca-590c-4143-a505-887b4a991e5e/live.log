@@ -1,0 +1,21 @@
+GPU 0: NVIDIA GeForce RTX 4050 Laptop GPU (UUID: GPU-443d1bda-4fcd-a6a7-1a48-9b67174d93ae)
+Starting >>> driveguard_scenario_runner
+Finished <<< driveguard_scenario_runner [1.16s]
+
+Summary: 1 package finished [2.74s]
+[15:06:17] Run 20261123-150617_shinjuku_spawn_to_lanelet136  ->  /evidence/results/20261123-150617_shinjuku_spawn_to_lanelet136
+[15:06:17] Starting AWSIM
+[15:09:22] ERROR: AWSIM not publishing /sensing/lidar/top/pointcloud_raw after 180s
+[15:09:22] Shutting down Autoware and AWSIM
+[15:09:25] Verdict: ERROR (AWSIM not publishing /sensing/lidar/top/pointcloud_raw after 180s)
+[15:09:25] Result: /evidence/results/20261123-150617_shinjuku_spawn_to_lanelet136/result.json
+[ros2run]: Process exited with failure 2
+wsl : The runner exited or timed out before a moving abort could be issued.
+At line:7 char:1
++ wsl -d Ubuntu-22.04 --exec bash -lc 'docker run --rm --pull never --g ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The runner exit...ould be issued.:String) [], Re
+   moteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+Verification exit code: 1

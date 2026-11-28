@@ -39,10 +39,12 @@ class FakeAutoware(Node):
         gnss_stale_s: float = 0.35,
         traffic_light_delay_s=0.0,
         publish_traffic_before_route: bool = False,
+        operator_stop: str = "stopped",
         publish_sim_state: bool = True,
     ):
         super().__init__("fake_autoware", context=context)
         self.speed = 0.0 if never_move else speed_mps
+        self.operator_stop = operator_stop
         self.reject_route = reject_route
         self.stop_without_lidar = stop_without_lidar
         self.stop_without_gnss = stop_without_gnss
@@ -87,6 +89,8 @@ class FakeAutoware(Node):
         self.create_service(SetRoutePoints, "/api/routing/set_route_points", self.on_set_route)
         self.create_service(ClearRoute, "/api/routing/clear_route", self.on_clear_route)
         self.create_service(ChangeOperationMode, "/api/operation_mode/change_to_autonomous", self.on_autonomous)
+        if operator_stop != "interface_unavailable":
+            self.create_service(ChangeOperationMode, "/api/operation_mode/change_to_stop", self.on_operator_stop)
 
         self.publish_localization(LocalizationInitializationState.UNINITIALIZED)
         self.publish_route(RouteState.UNSET)
@@ -137,6 +141,13 @@ class FakeAutoware(Node):
     def on_autonomous(self, request, response):
         self.calls.append("autonomous")
         self.publish_mode(OperationModeState.AUTONOMOUS, available=True)
+        response.status.success = True
+        return response
+
+    def on_operator_stop(self, request, response):
+        self.calls.append("operator_stop")
+        if self.operator_stop == "stopped":
+            self.publish_mode(OperationModeState.STOP, available=True)
         response.status.success = True
         return response
 

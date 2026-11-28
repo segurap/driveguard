@@ -1,0 +1,37 @@
+GPU 0: NVIDIA L40S (UUID: GPU-d0386474-cd3a-e24a-6ee7-0057d82d8bd7)
+Starting >>> driveguard_scenario_runner
+Finished <<< driveguard_scenario_runner [2.82s]
+
+Summary: 1 package finished [3.45s]
+1795470975.804291 [0]    python3: selected interface "lo" is not multicast-capable: disabling multicast
+[21:56:17] Run 20261123-215617_shinjuku_spawn_to_lanelet136  ->  /workspace/uc03-735093f.LD0vxG/evidence/results/20261123-215617_shinjuku_spawn_to_lanelet136
+1795470977.874943 [0] run_scenar: selected interface "lo" is not multicast-capable: disabling multicast
+[21:56:18] Starting AWSIM
+[21:56:29] AWSIM ready
+[21:56:29] Starting Autoware (first launch on a new GPU also builds TensorRT engines)
+[21:59:22] Autoware ready
+[21:59:22] Route set
+[21:59:22] Waiting up to 900s for traffic-light output
+[22:08:01] Traffic-light output ready
+[22:08:01] Engaged, driving
+/api/operation_mode/change_to_stop: ['autoware_adapi_v1_msgs/srv/ChangeOperationMode']
+Requesting abort for 20261123-215617_shinjuku_spawn_to_lanelet136 at 0.110 m/s
+Abort queued for 20261123-215617_shinjuku_spawn_to_lanelet136. Check result.json for the outcome.
+[22:08:03] Interrupted
+[22:08:05] Shutting down Autoware and AWSIM
+[22:08:17] Verdict: ABORTED (interrupted (abort_run request))
+[22:08:17] Result: /workspace/uc03-735093f.LD0vxG/evidence/results/20261123-215617_shinjuku_spawn_to_lanelet136/result.json
+[ros2run]: Process exited with failure 2
+{
+  "runner_exit": 2,
+  "verdict": "aborted",
+  "abort": {
+    "requested_at": "2026-11-23T22:08:03.015999+00:00",
+    "outcome": "stopped",
+    "stop_requested_at": "2026-11-23T22:08:03.016062+00:00",
+    "speed_threshold_mps": 0.1,
+    "hold_s": 2.0,
+    "timeout_s": 15.0
+  }
+}
+Verification exit code: 0

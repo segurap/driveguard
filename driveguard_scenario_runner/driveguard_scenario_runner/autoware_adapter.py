@@ -19,7 +19,7 @@ from autoware_perception_msgs.msg import TrafficLightGroupArray
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
-from .adapter import AdapterError, FallbackState, RouteStatus, StackAdapter
+from .adapter import AdapterError, FallbackState, RouteStatus, StackAdapter, StopInterfaceUnavailable
 from .processes import ManagedProcess
 from .scenario import Pose2D
 
@@ -98,6 +98,7 @@ class AutowareAdapter(StackAdapter):
         self._set_route = node.create_client(SetRoutePoints, "/api/routing/set_route_points")
         self._clear_route = node.create_client(ClearRoute, "/api/routing/clear_route")
         self._autonomous = node.create_client(ChangeOperationMode, "/api/operation_mode/change_to_autonomous")
+        self._stop_mode = node.create_client(ChangeOperationMode, "/api/operation_mode/change_to_stop")
 
     def _on_localization(self, msg): self._localization = msg
     def _on_route(self, msg): self._route = msg
@@ -205,15 +206,14 @@ class AutowareAdapter(StackAdapter):
 
         # Subscribe only after routing. Volatile durability excludes retained
         # samples; readiness requires a new delivery rather than a discovered topic.
-        subscription = self.node.create_subscription(TrafficLightGroupArray, topic, on_signals, REALTIME_QOS)
-        try:
-            self._wait_for(
-                f"fresh traffic-light output on {topic}",
-                lambda: received_at is not None and time.monotonic() - received_at < 2.0,
-                timeout_s,
-            )
-        finally:
-            self.node.destroy_subscription(subscription)
+        # The runner destroys the node after stopping its executor. Destroying
+        # the subscription here can race with a pending executor read.
+        self.node.create_subscription(TrafficLightGroupArray, topic, on_signals, REALTIME_QOS)
+        self._wait_for(
+            f"fresh traffic-light output on {topic}",
+            lambda: received_at is not None and time.monotonic() - received_at < 2.0,
+            timeout_s,
+        )
 
     def engage(self, timeout_s: float) -> None:
         deadline = time.monotonic() + timeout_s
@@ -236,6 +236,13 @@ class AutowareAdapter(StackAdapter):
             lambda: self._mode.mode == OperationModeState.AUTONOMOUS and not self._mode.is_in_transition,
             30.0,
         )
+
+    def request_stop(self, timeout_s: float) -> None:
+        if not self._stop_mode.service_is_ready():
+            raise StopInterfaceUnavailable("operator stop interface unavailable")
+        response = self._call(self._stop_mode, ChangeOperationMode.Request(), timeout_s)
+        if not response.status.success:
+            raise AdapterError(f"stop mode rejected: {response.status.message}")
 
     def route_status(self) -> RouteStatus:
         msg = self._route

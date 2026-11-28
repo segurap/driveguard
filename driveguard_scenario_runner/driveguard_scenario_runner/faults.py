@@ -56,6 +56,11 @@ class LidarDropout:
             self.start_s = engage_sim_s + self.fault.start_after_s
             self.end_s = self.start_s + self.fault.duration_s
 
+    def deactivate(self):
+        with self.lock:
+            self.start_s = None
+            self.end_s = None
+
     def on_scan(self, data):
         stamp = cdr_stamp_s(data)
         with self.lock:
@@ -167,12 +172,14 @@ class ScheduledRelay:
     def _on_clock(self, msg):
         def update():
             self.clock_s = msg.clock.sec + msg.clock.nanosec * 1e-9
+            if self.policy.closed:
+                return []
             return self.policy.tick(self.clock_s, self.time.monotonic())
         self._call(update)
 
     def _on_message(self, data):
         def process():
-            if self.clock_s is None:
+            if self.clock_s is None or self.policy.closed:
                 # Before /clock arrives, forward for stack startup; do not arm yet.
                 return [data]
             return self.policy.process(data, self.clock_s, self.time.monotonic())
@@ -232,6 +239,10 @@ class ScheduledRelay:
             compatibility, reason = qos_check_compatible(relay_writers[0].qos_profile, endpoint.qos_profile)
             if compatibility == QoSCompatibility.ERROR:
                 raise FaultError(f"incompatible output QoS on {self.output_topic}: {reason}")
+
+    def deactivate(self):
+        with self.lock:
+            self.policy.close(self.clock_s, self.time.monotonic())
 
     def close(self):
         with self.lock:

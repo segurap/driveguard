@@ -234,6 +234,19 @@ def verify_run_directory(run_dir: Path, strict_timestamps: bool = False) -> tupl
     return errors, warnings, info
 
 
+def verify_evidence_directory(path, strict_timestamps=False):
+    if path.name != "driveguard_config_compare":
+        return verify_run_directory(path, strict_timestamps)
+
+    repo = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [str(repo), str(repo / "driveguard_scenario_runner")]
+    try:
+        from driveguard_config_compare.evidence_gate import verify_collection
+    except ImportError as exc:
+        return [f"Comparison evidence validator unavailable: {exc}"], [], {"path": str(path)}
+    return verify_collection(path, verify_run_directory, strict_timestamps)
+
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SIMULATION_PATHS = (
     "driveguard_scenario_runner/driveguard_scenario_runner/",
@@ -287,7 +300,10 @@ def utc_date(timestamp):
 
 
 def fresh_evidence_errors(run_dir, info, added_results, opened_date):
-    path = (run_dir / "result.json").relative_to(REPO_ROOT).as_posix()
+    result_path = (run_dir / "result.json").resolve()
+    if not result_path.is_relative_to(REPO_ROOT):
+        return ["Fresh evidence must be inside the repository."]
+    path = result_path.relative_to(REPO_ROOT).as_posix()
     if path not in added_results:
         return ["Add a new passing run for this scenario to the PR."]
     if info.get("mode") != "launch":
@@ -382,10 +398,21 @@ def main():
             if not path.is_dir():
                 continue
             timestamp = path.name.split("_", 1)[0]
-            if (UTC_TIMESTAMP_PATTERN.fullmatch(timestamp)
+            if (path.name == "driveguard_config_compare"
+                    or UTC_TIMESTAMP_PATTERN.fullmatch(timestamp)
                     or RUNNER_TIMESTAMP_PATTERN.fullmatch(timestamp)
                     or any((path / artifact).exists() for artifact in ("result.json", "scenario.yaml", "logs"))):
                 target_dirs.append(path)
+
+    regression_dirs = set(target_dirs) if latest else set()
+    if latest:
+        collection = args.results_dir / "driveguard_config_compare"
+        if collection.exists():
+            target_dirs.append(collection)
+    if not args.run_dir:
+        qualification = args.results_dir / "qualification"
+        if qualification.is_dir():
+            target_dirs.extend(sorted(path for path in qualification.iterdir() if path.is_dir()))
 
     if not target_dirs:
         print(f"No run directories found to verify in '{args.results_dir}'.")
@@ -398,11 +425,11 @@ def main():
 
     for run_dir in target_dirs:
         print(f"\nVerifying run: {run_dir.name}")
-        errors, warnings, info = verify_run_directory(
+        errors, warnings, info = verify_evidence_directory(
             run_dir, strict_timestamps=args.strict_timestamps
         )
 
-        if latest:
+        if run_dir in regression_dirs:
             expected = run_dir.name.partition("_")[2]
             if info.get("scenario") != expected:
                 errors.append(f"Expected evidence for scenario {expected}.")
@@ -412,12 +439,14 @@ def main():
                 log = run_dir / "logs" / name
                 if not log.is_file() or log.stat().st_size == 0:
                     errors.append(f"Passing evidence requires a non-empty {name}.")
-        if require_fresh and not errors:
+        if require_fresh and run_dir in regression_dirs and not errors:
             errors.extend(fresh_evidence_errors(run_dir, info, added_results, opened_date))
 
         print(f"  Scenario: {info.get('scenario', 'UNKNOWN')}")
         print(f"  Verdict:  {info.get('verdict', 'UNKNOWN')}")
         print(f"  Mode:     {info.get('mode', 'UNKNOWN')}")
+        if "runs_checked" in info:
+            print(f"  Nested evidence: {info['runs_checked']} runs, {info['reports_checked']} comparisons")
         if "timestamp_format" in info:
             print(f"  Format:   {info['timestamp_format']}")
 

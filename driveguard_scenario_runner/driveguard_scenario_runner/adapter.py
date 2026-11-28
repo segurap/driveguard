@@ -34,6 +34,10 @@ class AdapterError(RuntimeError):
     pass
 
 
+class StopInterfaceUnavailable(AdapterError):
+    pass
+
+
 class StackAdapter(ABC):
     @abstractmethod
     def start(self) -> None:
@@ -58,6 +62,10 @@ class StackAdapter(ABC):
     @abstractmethod
     def route_status(self) -> RouteStatus:
         pass
+
+    def request_stop(self, timeout_s: float) -> None:
+        """Request a vehicle stop while leaving the stack running."""
+        raise StopInterfaceUnavailable("operator stop interface unavailable")
 
     def diagnostics(self) -> dict:
         """Optional stack-specific health signals, reported in a separate column from the score."""
