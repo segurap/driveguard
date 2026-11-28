@@ -58,13 +58,12 @@ class LidarDropout:
 
     def deactivate(self):
         with self.lock:
-            self.start_s = None
-            self.end_s = None
+            self.ended = True
 
     def on_scan(self, data):
         stamp = cdr_stamp_s(data)
         with self.lock:
-            if self.start_s is not None and self.start_s <= stamp < self.end_s:
+            if not self.ended and self.start_s is not None and self.start_s <= stamp < self.end_s:
                 self.dropped += 1
                 if self.first_dropped_s is None:
                     self.first_dropped_s = stamp
@@ -72,8 +71,8 @@ class LidarDropout:
                 return
             if self.end_s is not None and stamp >= self.end_s:
                 self.ended = True
-                if self.restored_s is None:
-                    self.restored_s = stamp
+            if self.ended and self.start_s is not None and self.restored_s is None:
+                self.restored_s = stamp
             self.forwarded += 1
         self.pub.publish(data)
 
