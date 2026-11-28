@@ -254,6 +254,30 @@ def test_lidar_dropout_drops_scans_inside_the_window(fake_stack, tmp_path):
     assert end <= fault["restored_sim_s"] < end + 0.1  # next 10hz scan after the window
 
 
+def test_operator_abort_during_active_lidar_dropout(fake_stack, tmp_path, monkeypatch):
+    original_progress = runner.LidarDropout.progress
+
+    def interrupt_after_drop(relay):
+        dropped, ended = original_progress(relay)
+        if dropped and not ended:
+            signal.raise_signal(signal.SIGINT)
+        return dropped, ended
+
+    monkeypatch.setattr(runner.LidarDropout, "progress", interrupt_after_drop)
+    scenario = LIDAR_DROPOUT.replace("duration_s: 1.0", "duration_s: 10.0")
+    code, result, _ = run(tmp_path, scenario, ("--abort-stop-timeout", "2"))
+
+    assert code == 2
+    assert result["verdict"] == "aborted"
+    assert result["abort"]["outcome"] == "stopped"
+    assert "operator_stop" in fake_stack.calls
+    fault = result["fault"]
+    start, end = fault["window_sim_s"]
+    first, last = fault["dropped_sim_s"]
+    assert start <= first <= last < fault["restored_sim_s"] < end
+    assert fault["injection_error_s"] == pytest.approx(first - start, abs=0.001)
+
+
 def test_lidar_dropout_where_the_stack_stops_passes(fake_stack, tmp_path):
     code, result, _ = run(tmp_path, LIDAR_DROPOUT)
     assert code == 0, result

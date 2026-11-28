@@ -1,0 +1,2 @@
+1795883006.417088 [0]  abort_run: selected interface "lo" is not multicast-capable: disabling multicast
+Abort queued for 20261128T162023Z_shinjuku_lidar_dropout. Check result.json for the outcome.
