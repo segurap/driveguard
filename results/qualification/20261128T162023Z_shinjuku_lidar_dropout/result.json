@@ -1,0 +1,108 @@
+{
+  "run_id": "20261128T162023Z_shinjuku_lidar_dropout",
+  "scenario": "shinjuku_lidar_dropout",
+  "mode": "launch",
+  "started_at": "2026-11-28T16:20:23+00:00",
+  "versions": {
+    "driveguard": "399d9ed",
+    "autoware": "5b27e88",
+    "pins": {
+      "AUTOWARE_COMMIT": "5b27e88e84683deb4afaf0aa917f80082a608871",
+      "CENTERPOINT_REVISION": "v3.0",
+      "AWSIM_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.1/AWSIM-Demo-Lightweight.zip",
+      "AWSIM_SHA256": "ed44242d0c38edb9d0113385bf3381a2ac2316ec031de3e9853a061cbfaee328",
+      "MAP_URL": "https://github.com/autowarefoundation/AWSIM/releases/download/v2.0.0/Shinjuku-Map.zip",
+      "MAP_SHA256": "f545e05d5ff3df2c7f51c57a8252003bee5777c055482e04dface02b93b579be"
+    },
+    "autoware_patches": [
+      "core/autoware_core/0001-ekf-empty-queue-diagnostics.patch",
+      "launcher/autoware_launch/0001-adapi-diag-timeouts.patch",
+      "launcher/autoware_launch/0002-driveguard-lidar-input.patch"
+    ]
+  },
+  "outcome": "aborted",
+  "verdict": "aborted",
+  "reason": "interrupted (abort_run request)",
+  "metrics": {
+    "drive_sim_time_s": 39.47,
+    "distance_traveled_m": 93.05,
+    "max_speed_mps": 4.22,
+    "final_distance_to_goal_m": 289.1
+  },
+  "diagnostics": {
+    "operation_mode": 1,
+    "autoware_control_enabled": true,
+    "localization_state": 3,
+    "mrm_events": [
+      {
+        "sim_s": 97.01,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 98.31,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 150.134,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 150.336,
+        "state": 1,
+        "behavior": 1
+      },
+      {
+        "sim_s": 166.91,
+        "state": 2,
+        "behavior": 2
+      },
+      {
+        "sim_s": 169.44,
+        "state": 3,
+        "behavior": 2
+      },
+      {
+        "sim_s": 171.51,
+        "state": 1,
+        "behavior": 1
+      }
+    ]
+  },
+  "fault": {
+    "type": "lidar_dropout",
+    "start_after_s": 30.0,
+    "duration_s": 10.0,
+    "max_time_to_stop_s": 10.0,
+    "window_sim_s": [
+      165.86990372,
+      175.86990372
+    ],
+    "dropped_sim_s": [
+      165.889882447,
+      171.289878621
+    ],
+    "injection_error_s": 0.02,
+    "restored_sim_s": 171.38987855,
+    "dropped": 55,
+    "forwarded": 1679
+  },
+  "stack": {
+    "name": "autoware-b",
+    "autoware_dir": "/home/dev/autoware-b",
+    "autoware_commit": "5b27e88",
+    "expected_commit": "5b27e88e84683deb4afaf0aa917f80082a608871",
+    "commit_match": true
+  },
+  "abort": {
+    "requested_at": "2026-11-28T16:23:26.754919+00:00",
+    "outcome": "stopped",
+    "stop_requested_at": "2026-11-28T16:23:26.755016+00:00",
+    "speed_threshold_mps": 0.1,
+    "hold_s": 2.0,
+    "timeout_s": 15.0
+  },
+  "wall_time_s": 184.4
+}

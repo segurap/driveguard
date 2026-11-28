@@ -1,0 +1,30 @@
+{
+  "verdict": "aborted",
+  "abort": {
+    "requested_at": "2026-11-28T16:23:26.754919+00:00",
+    "outcome": "stopped",
+    "stop_requested_at": "2026-11-28T16:23:26.755016+00:00",
+    "speed_threshold_mps": 0.1,
+    "hold_s": 2.0,
+    "timeout_s": 15.0
+  },
+  "fault": {
+    "type": "lidar_dropout",
+    "start_after_s": 30.0,
+    "duration_s": 10.0,
+    "max_time_to_stop_s": 10.0,
+    "window_sim_s": [
+      165.86990372,
+      175.86990372
+    ],
+    "dropped_sim_s": [
+      165.889882447,
+      171.289878621
+    ],
+    "injection_error_s": 0.02,
+    "restored_sim_s": 171.38987855,
+    "dropped": 55,
+    "forwarded": 1679
+  }
+}
+Live LiDAR abort verification PASSED.

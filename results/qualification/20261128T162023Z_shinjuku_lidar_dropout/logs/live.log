@@ -1,0 +1,18 @@
+[16:20:23] Run 20261128T162023Z_shinjuku_lidar_dropout  ->  /workspace/pr22-live-lidar-abort.QKhplB/results/20261128T162023Z_shinjuku_lidar_dropout
+1795882824.173639 [0] run_scenar: selected interface "lo" is not multicast-capable: disabling multicast
+[16:20:24] Starting AWSIM
+[16:20:34] AWSIM ready
+[16:20:34] Starting Autoware (first launch on a new GPU also builds TensorRT engines)
+[16:22:42] Autoware ready
+[16:22:42] Route set
+[16:22:42] Waiting up to 900s for traffic-light output
+[16:22:47] Traffic-light output ready
+[16:22:51] Engaged, driving
+[16:22:51] lidar_dropout in 30s for 10s
+[16:23:21] lidar_dropout started
+[16:23:26] Interrupted
+[16:23:28] Shutting down Autoware and AWSIM
+[16:23:41] Verdict: ABORTED (interrupted (abort_run request))
+[16:23:41] Outcome: ABORTED
+[16:23:41] Result: /workspace/pr22-live-lidar-abort.QKhplB/results/20261128T162023Z_shinjuku_lidar_dropout/result.json
+[ros2run]: Process exited with failure 2
