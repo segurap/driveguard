@@ -22,7 +22,15 @@ if [ -f "/opt/ros/humble/setup.bash" ]; then
     source /opt/ros/humble/setup.bash
 fi
 
-if [ -f "$HOME/autoware/install/setup.bash" ]; then
+if [ -n "${DRIVEGUARD_AUTOWARE_SETUP:-}" ]; then
+    if [ ! -r "$DRIVEGUARD_AUTOWARE_SETUP" ]; then
+        echo "Cannot read Autoware setup: $DRIVEGUARD_AUTOWARE_SETUP" >&2
+        exit 1
+    fi
+    echo "-> Sourcing $DRIVEGUARD_AUTOWARE_SETUP..."
+    # shellcheck disable=SC1090
+    source "$DRIVEGUARD_AUTOWARE_SETUP"
+elif [ -f "$HOME/autoware/install/setup.bash" ]; then
     echo "-> Sourcing $HOME/autoware/install/setup.bash..."
     # shellcheck disable=SC1091
     source "$HOME/autoware/install/setup.bash"
