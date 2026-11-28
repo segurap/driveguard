@@ -234,6 +234,22 @@ def verify_run_directory(run_dir: Path, strict_timestamps: bool = False) -> tupl
     return errors, warnings, info
 
 
+def required_process_log_errors(run_dir):
+    errors = []
+    for name in ("autoware.log", "awsim.log"):
+        log = run_dir / "logs" / name
+        if not log.is_file() or log.stat().st_size == 0:
+            errors.append(f"Passing evidence requires a non-empty {name}.")
+    return errors
+
+
+def verify_nested_run_directory(path, strict_timestamps=False):
+    errors, warnings, info = verify_run_directory(path, strict_timestamps)
+    if info.get("mode") == "launch" and info.get("verdict") in ("pass", "PASSED"):
+        errors.extend(required_process_log_errors(path))
+    return errors, warnings, info
+
+
 def verify_evidence_directory(path, strict_timestamps=False):
     if path.name != "driveguard_config_compare":
         return verify_run_directory(path, strict_timestamps)
@@ -244,7 +260,7 @@ def verify_evidence_directory(path, strict_timestamps=False):
         from driveguard_config_compare.evidence_gate import verify_collection
     except ImportError as exc:
         return [f"Comparison evidence validator unavailable: {exc}"], [], {"path": str(path)}
-    return verify_collection(path, verify_run_directory, strict_timestamps)
+    return verify_collection(path, verify_nested_run_directory, strict_timestamps)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -435,10 +451,7 @@ def main():
                 errors.append(f"Expected evidence for scenario {expected}.")
             if info.get("verdict") not in ("pass", "PASSED"):
                 errors.append("The latest run must have a passing verdict.")
-            for name in ("autoware.log", "awsim.log"):
-                log = run_dir / "logs" / name
-                if not log.is_file() or log.stat().st_size == 0:
-                    errors.append(f"Passing evidence requires a non-empty {name}.")
+            errors.extend(required_process_log_errors(run_dir))
         if require_fresh and run_dir in regression_dirs and not errors:
             errors.extend(fresh_evidence_errors(run_dir, info, added_results, opened_date))
 

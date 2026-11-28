@@ -1,7 +1,11 @@
 import json
+import shutil
 import subprocess
 import sys
 from datetime import date
+from pathlib import Path
+
+import pytest
 
 from ci import verify_pr_evidence as verifier
 
@@ -19,6 +23,26 @@ def write_run(results, name, stamp, verdict="pass", revision=None, started_at=No
     for process in ("autoware", "awsim"):
         (run / "logs" / f"{process}.log").write_text("started\n")
     return run
+
+
+@pytest.mark.parametrize("name,missing", [("awsim.log", True), ("autoware.log", False)])
+def test_passing_unreferenced_nested_launch_requires_process_logs(tmp_path, name, missing):
+    source = Path(verifier.__file__).resolve().parents[1] / "results/driveguard_config_compare"
+    collection = tmp_path / source.name
+    shutil.copytree(source, collection)
+    extra = write_run(collection / "run-evidence/extra/baseline", "baseline", "20261128T160000Z")
+    errors, _, _ = verifier.verify_evidence_directory(collection)
+    assert errors == []
+
+    log = extra / "logs" / name
+    if missing:
+        log.unlink()
+    else:
+        log.write_bytes(b"")
+
+    errors, _, _ = verifier.verify_evidence_directory(collection)
+    assert len(errors) == 1
+    assert extra.name in errors[0] and f"Passing evidence requires a non-empty {name}." in errors[0]
 
 
 def test_latest_does_not_fall_back_to_older_pass(tmp_path, monkeypatch, capsys):
