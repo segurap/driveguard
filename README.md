@@ -161,6 +161,23 @@ directories and use the runner's evidence summary in the PR. The **Shinjuku base
 `shinjuku_spawn_to_lanelet136` as its scenario ID because the route ends on
 map lanelet 136 after passing two traffic lights.
 
+### Run GNSS delay and export its report
+
+From a prepared Autoware B GPU checkout with dependencies and sensor remaps
+installed, run:
+
+```bash
+DRIVEGUARD_AUTOWARE_SETUP="$HOME/autoware-b/install/setup.bash" \
+  bash ci/run_autoware.sh --export-report \
+  --scenario driveguard_scenario_runner/scenarios/shinjuku_gnss_delay.yaml \
+  --stack-config autoware-b --pins "$HOME/driveguard-env/pins.env"
+```
+
+After the scenario passes and its evidence is validated, open the printed
+`run-report.md` path. The report is saved beside `result.json` in the run
+directory. If export fails, the command returns an error and leaves the run
+evidence available.
+
 For a selected diagnostic run, opt in to a 5 fps ROS camera MP4:
 
 ```bash

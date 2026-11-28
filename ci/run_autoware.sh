@@ -16,6 +16,7 @@ RUN_ALL=false
 ATTACH=false
 RESULTS_DIR="$REPO_ROOT/results"
 RECORD_CAMERA_DIR=""
+EXPORT_REPORT=false
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -40,6 +41,10 @@ while [[ $# -gt 0 ]]; do
             EXTRA_ARGS+=("$1")
             shift
             ;;
+        --export-report)
+            EXPORT_REPORT=true
+            shift
+            ;;
         --results-dir=*)
             RESULTS_DIR="${1#*=}"
             shift
@@ -54,6 +59,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --all               Run all baseline and fault scenarios (default)"
             echo "  --results-dir <dir> Where to save evidence (default: repository results/)"
             echo "  --record-camera <dir> Save an optional ROS camera MP4 and logs separately"
+            echo "  --export-report     Write run-report.md alongside each verified result"
             echo "  --rviz              Show RViz visualization"
             echo "  --attach            Use already running AWSIM and Autoware instances"
             echo "  --help, -h          Show this help message"
@@ -260,6 +266,20 @@ PYTHON
         write_status failed "Evidence validation failed."
         echo "❌ FAILURE: Evidence validation failed for $new_run."
         exit 1
+    fi
+
+    if [ "$EXPORT_REPORT" = true ]; then
+        if ! (
+            # shellcheck disable=SC1090,SC1091
+            source "${DRIVEGUARD_AUTOWARE_SETUP:-$HOME/autoware/install/setup.bash}" &&
+                source "$workspace/install/setup.bash" &&
+                ros2 run driveguard_scenario_runner report_run "$new_run" --output-dir "$new_run" >/dev/null
+        ); then
+            write_status failed "Report export failed."
+            echo "Report export failed. Evidence: $new_run" >&2
+            exit 1
+        fi
+        echo "   Report: $new_run/run-report.md"
     fi
 
     write_status complete "Scenario passed and evidence was verified."
