@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import os
@@ -194,10 +195,23 @@ def stop(sig, frame):
     (root/'runner-stopped').touch()
     raise SystemExit(2)
 signal.signal(signal.SIGINT, stop)
+(root/'runner-ready').touch()
 while True: time.sleep(.05)
 ''')
-        result = module.supervise(self.root, runner, self.recorder(), timeout=.4,
-                                  probe=self.probe_fixture, stop_grace=1)
+        observe_events = module.observe_events
+
+        def wait_for_runner(directory, events):
+            # Exercise timeout cleanup after the child has installed its handler.
+            deadline = time.monotonic() + 5
+            while not (self.root / 'runner-ready').exists():
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('Runner fixture did not install its signal handler')
+                time.sleep(.02)
+            observe_events(directory, events)
+
+        with patch.object(module, 'observe_events', side_effect=wait_for_runner):
+            result = module.supervise(self.root, runner, self.recorder(), timeout=.4,
+                                      probe=self.probe_fixture, stop_grace=1)
         self.assertEqual(result, 2)
         self.assertTrue((self.root / 'runner-stopped').exists())
         self.assertTrue((self.root / 'camera/camera.mp4').exists())
