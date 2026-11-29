@@ -4,6 +4,24 @@ from driveguard_scenario_runner.fault_policy import FaultPolicy, FaultPolicyErro
 
 
 class FaultPolicyTest(unittest.TestCase):
+    def test_clock_observation_precedes_first_delayed_message(self):
+        policy = FaultPolicy("message_delay", 2, 3, delay_s=1)
+        policy.arm(10)
+        policy.tick(11.9, 100)
+        self.assertIsNone(policy.report()["window_entry"])
+
+        policy.tick(12.02, 101)
+        self.assertIsNone(policy.report()["first_effect"])
+        policy.process("GNSS fix", 12.48, 102)
+        self.assertEqual(policy.report()["window_entry"], {"sim_s": 12.02, "wall_s": 101})
+        self.assertEqual(policy.report()["first_effect"], {"sim_s": 12.48, "wall_s": 102})
+
+    def test_window_entry_is_unavailable_if_clock_skips_window(self):
+        policy = FaultPolicy("gnss_loss", 2, 3)
+        policy.arm(10)
+        policy.tick(15, 101)
+        self.assertIsNone(policy.report()["window_entry"])
+
     def test_dropouts_and_cleanup(self):
         for kind in ("lidar_dropout", "gnss_loss"):
             p = FaultPolicy(kind, 2, 3)

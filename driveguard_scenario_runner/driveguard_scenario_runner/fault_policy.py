@@ -32,6 +32,7 @@ class FaultPolicy:
         self.kind, self.start_after_s, self.duration_s = kind, start_after_s, duration_s
         self.delay_s, self.max_pending = delay_s, max_pending
         self.start_s = self.end_s = self.last_clock_s = None
+        self.window_entry = None
         self.first_effect = self.last_effect = self.removal = None
         self.first_release = self.last_release = self.first_normal_after_removal = None
         self.released_delayed = 0
@@ -56,6 +57,9 @@ class FaultPolicy:
         if self.last_clock_s is not None and sim_s < self.last_clock_s:
             raise FaultPolicyError("simulation clock moved backwards")
         self.last_clock_s = sim_s
+        if self.window_entry is None and self.start_s is not None and self.start_s <= sim_s < self.end_s:
+            # A clock reading inside the window can arrive before any affected message.
+            self.window_entry = {"sim_s": sim_s, "wall_s": wall_s}
         if self.end_s is not None and sim_s >= self.end_s and self.removal is None:
             self.removal = {"sim_s": sim_s, "wall_s": wall_s}
             self.removal_reason = "scheduled"
@@ -123,6 +127,7 @@ class FaultPolicy:
 
     def report(self):
         return {"type": self.kind, "window_sim_s": [self.start_s, self.end_s] if self.start_s is not None else None,
+                "window_entry": self.window_entry,
                 "first_effect": self.first_effect, "last_effect": self.last_effect, "removal": self.removal,
                 "removal_reason": self.removal_reason, "first_release": self.first_release,
                 "last_release": self.last_release, "released_delayed": self.released_delayed,
