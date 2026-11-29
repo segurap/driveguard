@@ -1,0 +1,8 @@
+{
+  "scenario": "shinjuku_spawn_to_lanelet136",
+  "started_at": "2026-11-29T14:18:36Z",
+  "updated_at": "2026-11-29T14:32:51.904860+00:00",
+  "state": "complete",
+  "detail": "Scenario passed and evidence was verified.",
+  "runner_exit": 0
+}
